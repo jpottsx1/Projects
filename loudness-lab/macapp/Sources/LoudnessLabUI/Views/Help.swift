@@ -244,8 +244,8 @@ enum Help {
         hear change; the same setting now is gentler.) On a track whose top \
         octave is missing -- a tape roll-off, a lossy encode -- even 12 dB \
         costs next to nothing. On a track with a full, bright top it costs \
-        peak: 6 dB there raised the peak by about 5. The levelling that ends \
-        the chain takes that back out.
+        peak, so air stops where it would raise the track's peak by more than \
+        1 dB, and the Air column shows what the track got.
 
         Check the survey's cliff column first. A folder with a gentle roll-off \
         already has a top end and this is taste; one with a wall has had it \
@@ -536,7 +536,8 @@ enum Help {
 
         On, every track gets the Air amount as set, while the sub is still \
         sized per track. Air is a taste control rather than a repair, so a \
-        fixed amount is often what is wanted.
+        fixed amount is often what is wanted. A track whose peaks have no room \
+        for that much gets less.
         """)
 
     static let airStems = HelpEntry(

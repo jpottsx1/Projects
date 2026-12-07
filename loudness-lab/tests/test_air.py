@@ -87,8 +87,8 @@ class TestTheAmountIsTheAmount(unittest.TestCase):
                     self.assertLess(10 * np.log10(got / before), 2.9)
 
     def test_it_works_on_a_track_that_was_not_cut_at_all(self):
-        y, report = air.excite(self.full, RATE, amount_db=2.0)
-        self.assertAlmostEqual(report["measured_db"], 2.0, delta=0.05)
+        y, report = air.excite(self.full, RATE, amount_db=0.5)
+        self.assertAlmostEqual(report["measured_db"], 0.5, delta=0.05)
         self.assertIsNot(y, self.full)
 
 
@@ -226,17 +226,44 @@ class TestWhatItCosts(unittest.TestCase):
         self.assertLess(abs(report["lufs_change_db"]), 0.2)
 
     def test_the_peak_cost_is_reported(self):
-        """Not small on a track with a full top end. Harmonics are generated
-        from the source, so they land on its peaks, and the file goes above
-        full scale -- the levelling that ends the chain takes it back out.
-        Measured: +6 dB in the top octave of a full-range track costs about
-        4.7 dB of peak; of a rolled-off one, nothing -- which is why air
-        sized per track from the top octave spends it where it is cheap."""
+        """+6 dB in the top octave of a full-range track would cost about
+        4.7 dB of peak, so it is stopped at MAX_PEAK_RISE_DB; of a rolled-off
+        one it costs nothing, and it gets all it asked for."""
         x, _ = programme(seconds=8.0)
         _, report = air.excite(x.astype(np.float32), RATE, amount_db=6.0)
-        self.assertGreater(report["peak_change_db"], 1.0)
+        self.assertGreater(report["peak_change_db"], 0.5)
+        self.assertTrue(report["peak_limited"])
+        self.assertLess(report["measured_db"], 6.0)
         _, cheap = air.excite(codec_cut(x), RATE, amount_db=6.0)
-        self.assertLess(cheap["peak_change_db"], 1.0)
+        self.assertLess(cheap["peak_change_db"], 0.5)
+        self.assertFalse(cheap["peak_limited"])
+        self.assertAlmostEqual(cheap["measured_db"], 6.0, delta=0.05)
+
+    def test_bright_hits_do_not_become_spikes(self):
+        """A quiet bright track with loud clicks: the harmonics grow with
+        the square of the source, so the gain that lifts the quiet part
+        blew the clicks up 24 dB over the music (2026-12-06), and the
+        levelling turned the whole track down to fit them."""
+        rng = np.random.default_rng(7)
+        x = 0.01 * rng.standard_normal((RATE * 6, 2))
+        x[RATE // 2::RATE] = 0.8
+        x = x.astype(np.float32)
+        for guide in (None, np.linspace(0, 1, x.shape[0])):
+            with self.subTest(guided=guide is not None):
+                plan = air._air_plan(x, RATE, air.DEFAULT_TUNE_HZ, air.DRIVE,
+                                     air.BIAS, guide)
+                wanted = air.gain_from_stats(plan["before"], plan["cross"],
+                                             plan["added"], 5.5)
+                was = float(np.abs(x).max())
+
+                def rise(y):
+                    return 20 * np.log10(float(np.abs(y).max()) / was)
+                # What it did without the cap, or this tests nothing.
+                self.assertGreater(rise(x + wanted * plan["harmonics"]), 6.0)
+                y, report = air.excite(x, RATE, amount_db=5.5, guide=guide)
+                self.assertTrue(report["peak_limited"])
+                # Right up to the cap, and not past it.
+                self.assertAlmostEqual(rise(y), air.MAX_PEAK_RISE_DB, delta=0.01)
 
     def test_nothing_below_the_tune_frequency_is_touched(self):
         """The harmonic path is high-passed twice. An asymmetric curve

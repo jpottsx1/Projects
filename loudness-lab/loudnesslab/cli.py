@@ -329,7 +329,7 @@ DEVICES = {"mps": "the Mac's graphics chip", "cuda": "the graphics card",
 
 
 def _timing(results: list[dict], workers: int, seconds: float,
-            separating: dict | None) -> str | None:
+            separating: dict | None, held_back: bool = False) -> str | None:
     """Where a processing run's time went, in words: separating (one track
     at a time, in this process) against processing (`workers` at a time),
     and which one the run waited on. The two overlap, so the slower one
@@ -349,7 +349,10 @@ def _timing(results: list[dict], workers: int, seconds: float,
         needed = max(peaks) * workers
         lines.append(f"  Memory: up to {max(peaks):.1f} GB a track, "
                      f"{workers} at a time, on a machine with {memory:.0f} GB.")
-        if needed + render.RESERVE_GB > memory:
+        if held_back:
+            lines.append("  Long tracks were given room: fewer at a time "
+                         "while one ran.")
+        elif needed + render.RESERVE_GB > memory:
             lines.append("  That is more than fits beside the system and "
                          "Demucs, so it will have been swapping to disk, "
                          "which slows everything. Fewer at a time would be "
@@ -436,6 +439,10 @@ def _separator(jobs: list[dict], cache_dir: Path, porcelain: bool,
                                         parts["drums"],
                                         [parts["vocals"], parts["other"]],
                                         bass=parts["bass"])
+                # Demucs' graphics-chip cache is gigabytes after a long
+                # track, held beside the workers unless handed back.
+                del parts
+                intro.release_memory()
         except Exception as exc:  # per track, like every other stage
             status = "error"
             reason = f"{type(exc).__name__}: {exc}"[:300]
@@ -699,7 +706,7 @@ def _selected_rows(conn, selected: list[str], roots: list[Path],
              if any(p == b or p.startswith(b + os.sep) for b in bases)
              and Path(p).is_file()]
     known = {row["path"]: dict(row) for row in conn.execute(
-        "SELECT path, artist, title, bpm FROM tracks "
+        "SELECT path, artist, title, bpm, duration_s FROM tracks "
         "WHERE status = 'ok' AND path IN (SELECT path FROM chosen)")}
 
     def tags(path: str) -> dict:
@@ -710,7 +717,8 @@ def _selected_rows(conn, selected: list[str], roots: list[Path],
         except Exception:
             meta = {}
         return {"path": path, "artist": meta.get("artist"),
-                "title": meta.get("title"), "bpm": meta.get("bpm")}
+                "title": meta.get("title"), "bpm": meta.get("bpm"),
+                "duration_s": meta.get("duration_s")}
 
     missing = [p for p in paths if p not in known]
     # ffprobe is a process a file: several at once.
@@ -1096,7 +1104,7 @@ def cmd_subbass(args: argparse.Namespace) -> int:
                              [(p,) for p in selected])
             clause += " AND t.path IN (SELECT path FROM chosen)"
         rows = conn.execute(
-            f"SELECT t.path, t.artist, t.title, t.bpm, AVG(b.shape_db) AS low "
+            f"SELECT t.path, t.artist, t.title, t.bpm, t.duration_s, AVG(b.shape_db) AS low "
             f"FROM tracks t JOIN bands b ON b.track_id = t.id "
             f"WHERE t.status = 'ok' AND b.band_hz IN ({bands}) "
             f"AND b.shape_db IS NOT NULL{clause} "
@@ -1223,7 +1231,7 @@ def cmd_subbass(args: argparse.Namespace) -> int:
         name = " - ".join(p for p in (row["artist"], row["title"]) if p) \
             or Path(row["path"]).stem
         jobs.append({
-            "path": row["path"], "name": name,
+            "path": row["path"], "name": name, "seconds": row["duration_s"],
             "stem": _unique_stem(_clear_of(Path(row["path"]).stem, resident),
                                  labels.get(row["path"], ""), taken),
             "folder": labels.get(row["path"], "(root)"),
@@ -1421,7 +1429,9 @@ def cmd_subbass(args: argparse.Namespace) -> int:
                          progress=reported if prepare else report_one,
                          prepare=prepare)
     timing = _timing(results, workers, time.monotonic() - started_processing,
-                     prepare.state if prepare else None)
+                     prepare.state if prepare else None,
+                     held_back=workers > 1 and len(jobs) > 1 and any(
+                         render.job_gb(j) > render.WORKER_GB for j in jobs))
 
     written = sum(1 for r in results if r["status"] == "ok")
     outcomes = [(r["folder"], r["amount"], r.get("reason") if r["status"] != "ok"

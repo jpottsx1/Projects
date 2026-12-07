@@ -231,6 +231,8 @@ class TestTheLayersAreTheChain(unittest.TestCase):
                 out, report = air.excite(self.x, RATE, amount_db=3.0, guide=guide)
                 g = air.gain_from_stats(plan["before"], plan["cross"],
                                         plan["added"], 3.0)
+                # The bundle carries the cap, and the mix obeys it.
+                g = min(g, plan["max_gain"])
                 self.assertSameAudio(self.x + g * plan["harmonics"], out)
 
 
@@ -331,7 +333,7 @@ class TestCommitIsWhatWasHeard(unittest.TestCase):
         return written / 10 ** (track["gain_db"] / 20), track
 
     def test_the_committed_track_is_the_preview(self):
-        choice = {"sub_db": 5.0, "air_db": 2.0, "punch_db": 4.0,
+        choice = {"sub_db": 5.0, "air_db": 0.4, "punch_db": 4.0,
                   "kicks": "drums", "bassline": True,
                   "levels_db": {"drums": -4.0, "bass": 3.0, "other": 0.0,
                                 "vocals": -60.0}}
@@ -342,15 +344,23 @@ class TestCommitIsWhatWasHeard(unittest.TestCase):
         # And not the preview at a neighbouring setting: a test that every
         # mix passed would prove nothing.
         for near in ({**choice, "levels_db": {**choice["levels_db"], "drums": -3.0}},
-                     {**choice, "sub_db": 4.5}, {**choice, "air_db": 2.5},
+                     {**choice, "sub_db": 4.5}, {**choice, "air_db": 0.2},
                      {**choice, "punch_db": 3.0}, {**choice, "kicks": "mix"}):
             other = float(np.max(np.abs(unlevelled - self.preview(near))))
             self.assertGreater(other, 10 * error, near)
         # What the results row says was done.
         self.assertIn("stem mix", track["sub_note"] or "")
         self.assertIn("kicks on the drum track", track["sub_note"])
-        self.assertAlmostEqual(track["air_db"], 2.0, places=1)
+        self.assertAlmostEqual(track["air_db"], 0.4, places=1)
         self.assertAlmostEqual(track["punch_db"], 4.0, places=3)
+
+    def test_air_stops_where_the_peaks_run_out_of_room(self):
+        info = self.info["air"]
+        free = air.gain_from_stats(info["before"], info["cross"], info["added"],
+                                   stemmix.AIR_MAX_DB)
+        self.assertGreater(free, info["max_gain"])
+        gains = stemmix.layer_gains(self.info, {"air_db": stemmix.AIR_MAX_DB})
+        self.assertEqual(gains["air"], info["max_gain"])
 
     def test_kicks_from_the_full_mix(self):
         choice = {"sub_db": 6.0, "air_db": 0.0, "punch_db": 5.0, "kicks": "mix",

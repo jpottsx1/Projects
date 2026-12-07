@@ -1,4 +1,5 @@
 import AVFoundation
+import Combine
 import Darwin   // mach_absolute_time
 import Foundation
 
@@ -54,6 +55,21 @@ final class ABPlayer: ObservableObject {
     private var startOffset: TimeInterval = 0
     private var ticker: Timer?
     private var ramps: [ObjectIdentifier: Timer] = [:]
+
+    private var gainChanges: AnyCancellable?
+
+    init() {
+        gainChanges = NotificationCenter.default
+            .publisher(for: .loudnessLabPlaybackGain)
+            .sink { [weak self] _ in
+                MainActor.assumeIsolated {
+                    // An engine with nothing loaded is left alone: touching
+                    // its mixer would open the output device. play() sets it.
+                    guard let self, !self.loaded.isEmpty else { return }
+                    self.engine.mainMixerNode.outputVolume = LoudnessLab.playbackGain
+                }
+            }
+    }
 
     // MARK: - Loading
 
@@ -143,6 +159,7 @@ final class ABPlayer: ObservableObject {
 
     func play(from offset: TimeInterval = 0) {
         guard !loaded.isEmpty else { return }
+        engine.mainMixerNode.outputVolume = LoudnessLab.playbackGain
         do {
             if !engine.isRunning { try engine.start() }
         } catch {

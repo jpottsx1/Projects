@@ -636,7 +636,7 @@ That is the point of it. A high shelf multiplies what is in the band, so where t
 
 Measured on a track with everything above 16 kHz removed: to put 12 dB into that empty top octave, a high shelf has to lift the hi-hats (8–12 kHz) by 10 dB with it; air lifts them by 1.5.
 
-The number is what the top octave, 16–20 kHz, actually rises by -- not a mix level: the harmonics are scaled to hit it and the run reports what it got. (It was 8–20 kHz until September 2026. That band is mostly hi-hats, so the number said little about what you hear change; the same setting now is gentler.) On a track whose top octave is missing -- a tape roll-off, a lossy encode -- even 12 dB costs next to nothing. On a track with a full, bright top it costs peak: 6 dB there raised the peak by about 5. The levelling that ends the chain takes that back out.
+The number is what the top octave, 16–20 kHz, actually rises by -- not a mix level: the harmonics are scaled to hit it and the run reports what it got. (It was 8–20 kHz until September 2026. That band is mostly hi-hats, so the number said little about what you hear change; the same setting now is gentler.) On a track whose top octave is missing -- a tape roll-off, a lossy encode -- even 12 dB costs next to nothing. On a track with a full, bright top it costs peak, so air stops where it would raise the track's peak by more than 1 dB, and the Air column shows what the track got.
 
 Check the survey's cliff column first. A folder with a gentle roll-off already has a top end and this is taste; one with a wall has had it thrown away by an encoder, and the honest fix there is a better rip.
 
@@ -648,7 +648,7 @@ With "Size it per track against a reference" on, this number becomes a ceiling r
 
 With "Size it per track against a reference" on, Air is normally a ceiling: each track gets only what its top octave (16-20 kHz) falls short of the reference. A folder already brighter than the reference gets none at any setting -- the 1988 dance folder measured 4.56 dB brighter, and every track came back with no air.
 
-On, every track gets the Air amount as set, while the sub is still sized per track. Air is a taste control rather than a repair, so a fixed amount is often what is wanted.
+On, every track gets the Air amount as set, while the sub is still sized per track. Air is a taste control rather than a repair, so a fixed amount is often what is wanted. A track whose peaks have no room for that much gets less.
 
 ### Air follows the vocals and instruments
 

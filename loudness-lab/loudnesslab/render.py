@@ -15,7 +15,7 @@ from __future__ import annotations
 import multiprocessing
 import os
 import time
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
 from pathlib import Path
 
 import numpy as np
@@ -67,6 +67,25 @@ def default_jobs() -> int:
 
 WORKER_GB = 3.0
 RESERVE_GB = 5.0
+# What a track needs grows with its length. Peak footprint of a full chain
+# on Jeff's Mac (2026-12-06): 1.4 GB for 3.1 minutes, 4.0 for 8.8, 9.4 for
+# 20. WORKER_GB alone put three 20-minute medleys side by side, 28 GB on a
+# 16 GB Mac, and the run had written none of them after a quarter of an hour.
+GB_PER_MINUTE = 0.47
+
+
+def job_gb(job: dict) -> float:
+    """The memory to allow for one job, from its length where it is known."""
+    return max(WORKER_GB, GB_PER_MINUTE * (job.get("seconds") or 0.0) / 60.0)
+
+
+def memory_budget_gb(workers: int) -> float | None:
+    """What the jobs running at once may add up to. Never less than `workers`
+    ordinary tracks, so a width asked for by hand is still what those get."""
+    memory = physical_memory_gb()
+    if memory is None:
+        return None
+    return max(memory - RESERVE_GB, workers * WORKER_GB)
 
 
 def physical_memory_gb() -> float | None:
@@ -623,7 +642,8 @@ def _one(job: dict) -> dict:
 
 
 def pipeline(items: list, work, workers: int, prepare=None, done=None,
-             ahead: int | None = None) -> list:
+             ahead: int | None = None, weight=None,
+             budget: float | None = None) -> list:
     """`work(item)` for every item, `workers` at a time, results in order.
 
     `prepare(item)`, if given, runs here in this process first, one item
@@ -640,6 +660,11 @@ def pipeline(items: list, work, workers: int, prepare=None, done=None,
     per worker by default) are in the pool at once: each can carry a whole
     decoded track, a few hundred megabytes, and a fast `prepare` must not
     queue up a folder's worth of them in memory.
+
+    `weight(item)` against `budget` (both GB) holds an item back -- from
+    `prepare` too, since Demucs on a long track is itself gigabytes -- until
+    it fits beside what may be running with it. One heavier than the whole
+    budget waits for everything before it and then runs alone.
 
     One worker, or a single item, runs in this process: no pool to start.
     """
@@ -667,8 +692,26 @@ def pipeline(items: list, work, workers: int, prepare=None, done=None,
     pool = ProcessPoolExecutor(max_workers=workers,
                                mp_context=multiprocessing.get_context("spawn"))
     futures = []
+    weights: list[float] = []
+
+    def make_room(needed: float) -> None:
+        while True:
+            # The pool runs `workers` at a time, so at most this many others
+            # beside the new one: the heaviest of what is unfinished.
+            running = [(f, w) for f, w in zip(futures, weights) if not f.done()]
+            beside = sorted((w for _, w in running), reverse=True)[:workers - 1]
+            if not beside or needed + sum(beside) <= budget:
+                return
+            wait([f for f, _ in running], return_when=FIRST_COMPLETED)
+            while len(results) < len(futures) and futures[len(results)].done():
+                finished(futures[len(results)].result())
+
     try:
         for item in items:
+            needed = weight(item) if weight else 0.0
+            if weight and budget is not None:
+                make_room(needed)
+            weights.append(needed)
             while len(futures) - len(results) >= ahead:
                 finished(futures[len(results)].result())
             futures.append(pool.submit(work, payload(item)))
@@ -692,4 +735,6 @@ def run(jobs: list[dict], workers: int | None = None, progress=None,
     the per-job step that must happen here first -- separating -- and is
     overlapped with the pool (see `pipeline`).
     """
-    return pipeline(jobs, one, workers or default_jobs(), prepare, progress)
+    workers = workers or default_jobs()
+    return pipeline(jobs, one, workers, prepare, progress,
+                    weight=job_gb, budget=memory_budget_gb(workers))

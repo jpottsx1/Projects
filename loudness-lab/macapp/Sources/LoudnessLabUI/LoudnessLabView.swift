@@ -175,6 +175,8 @@ extension Notification.Name {
     public static let loudnessLabSkipPreview = Notification.Name("loudnesslab.skipPreview")
     /// Posted by `LoudnessLab.stopPreview`.
     public static let loudnessLabStopPreview = Notification.Name("loudnesslab.stopPreview")
+    /// Posted by `LoudnessLab.setPlaybackGain`.
+    static let loudnessLabPlaybackGain = Notification.Name("loudnesslab.playbackGain")
     /// Posted by `LoudnessLab.moveHighlight`, carrying `Int` (+1/-1) as `object`.
     public static let loudnessLabMoveHighlight = Notification.Name("loudnesslab.moveHighlight")
 }
@@ -215,6 +217,16 @@ public enum LoudnessLab {
     /// starting, so the two don't play over each other.
     public static func stopPreview() {
         NotificationCenter.default.post(name: .loudnessLabStopPreview, object: nil)
+    }
+
+    /// The gain every player's output gets, 1 unless a host sets it.
+    @MainActor static private(set) var playbackGain: Float = 1
+
+    /// The host's volume control (linear, 0...1): every player follows it at
+    /// once. A gain after the mix, so versions keep their loudness match.
+    @MainActor public static func setPlaybackGain(_ gain: Float) {
+        playbackGain = min(max(gain, 0), 1)
+        NotificationCenter.default.post(name: .loudnessLabPlaybackGain, object: nil)
     }
 
     /// Moves the queue's highlight for a host that has claimed the arrow keys.

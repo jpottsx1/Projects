@@ -662,8 +662,11 @@ class TestAirFollowsTheStems(unittest.TestCase):
         an average squeezed into fewer passages, which would make them
         hotter than plain air at that setting ever is."""
         guide = stems.load_air_guide(self.cache, self.mix, RATE)
-        out, guided = air.excite(self.mix, RATE, amount_db=3.0, guide=guide)
-        plain_out, plain = air.excite(self.mix, RATE, amount_db=3.0)
+        # Without the peak cap: it stops plain air at the hats' peaks, which
+        # the guide keeps air away from, and this is about the gain.
+        with mock.patch.object(air, "gain_under_peak", return_value=float("inf")):
+            out, guided = air.excite(self.mix, RATE, amount_db=3.0, guide=guide)
+            plain_out, plain = air.excite(self.mix, RATE, amount_db=3.0)
         second = RATE
         voice = slice(self.half + second, self.mix.shape[0] - second)
         with_guide = (out.astype(np.float64) - self.mix)[voice, 0]
@@ -1569,6 +1572,49 @@ class TestAGpuThatFailsIsGivenUp(unittest.TestCase):
         self.assertEqual(stems.last_device["name"], "cpu")
         self.assertIn("an operation the GPU lacks", stems.gpu_failure())
         np.testing.assert_allclose(out["drums"], x, atol=1e-5)
+
+
+def _stamp(item):
+    """Module level, so the pool can pickle it: when it ran."""
+    import time
+    start = time.time()
+    time.sleep(0.4)
+    return item["seconds"], start, time.time()
+
+
+class TestLongTracksRunAlone(unittest.TestCase):
+    """Three 20-minute medleys at once, 28 GB on a 16 GB Mac, never finished
+    (2026-12-06)."""
+
+    def spans(self, minutes):
+        jobs = [{"seconds": m * 60.0} for m in minutes]
+        with mock.patch.object(render, "physical_memory_gb", return_value=16.0):
+            return render.pipeline(jobs, _stamp, 3, weight=render.job_gb,
+                                   budget=render.memory_budget_gb(3))
+
+    @staticmethod
+    def overlap(a, b):
+        return a[1] < b[2] and b[1] < a[2]
+
+    def test_nothing_runs_beside_a_medley(self):
+        done = self.spans([3, 20, 20, 4, 4])
+        self.assertEqual([d[0] / 60 for d in done], [3, 20, 20, 4, 4])
+        for i, a in enumerate(done):
+            for b in done[i + 1:]:
+                if max(a[0], b[0]) == 1200:
+                    self.assertFalse(self.overlap(a, b), (a, b))
+
+    def test_what_a_track_is_allowed(self):
+        self.assertEqual(render.job_gb({"seconds": 240.0}), render.WORKER_GB)
+        self.assertEqual(render.job_gb({"seconds": None}), render.WORKER_GB)
+        self.assertEqual(render.job_gb({}), render.WORKER_GB)
+        self.assertGreater(render.job_gb({"seconds": 1200.0}), 9.0)
+
+    def test_ordinary_tracks_are_never_held_back(self):
+        for workers in (3, 5):
+            with mock.patch.object(render, "physical_memory_gb", return_value=16.0):
+                self.assertGreaterEqual(render.memory_budget_gb(workers),
+                                        workers * render.WORKER_GB)
 
 
 class TestHowManyAtATime(unittest.TestCase):

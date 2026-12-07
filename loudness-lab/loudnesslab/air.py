@@ -87,6 +87,14 @@ DRIVE = 0.5
 # Below this there is nothing up there to make harmonics FROM, and what
 # the stage would be exciting is the noise floor.
 MIN_SOURCE_DBFS = -60.0
+# How far air may raise the track's peak, whatever amount is asked for. The
+# harmonics grow with the square of the source, so on a track that already
+# has a top octave the gain that lifts it runs to hundreds and turns every
+# bright hit into a spike. Measured 2026-12-06, +5.5 dB on every track of a
+# disco folder: a medley peaking at +2.4 dBFS came out at +31, and the
+# levelling turned it down 23 dB to fit. Where this stops the amount short,
+# the report says what the band got.
+MAX_PEAK_RISE_DB = 1.0
 
 
 def _band(x: np.ndarray, rate: int, low: float, high: float) -> np.ndarray:
@@ -106,7 +114,7 @@ def _band_energy(x: np.ndarray, rate: int, low: float, high: float) -> float:
 def _blank(note: str | None = None) -> dict:
     return {"applied": False, "amount_db": 0.0, "measured_db": 0.0,
             "tune_hz": None, "peak_change_db": 0.0, "lufs_change_db": 0.0,
-            "guided": False, "note": note}
+            "guided": False, "peak_limited": False, "note": note}
 
 
 # The oversampled middle runs a block at a time. At 4x, a four-minute
@@ -173,6 +181,25 @@ def gain_from_stats(before: float, cross: float, added: float,
     return float((-cross + np.sqrt(cross * cross + added * wanted)) / added)
 
 
+def gain_under_peak(x: np.ndarray, harmonics: np.ndarray,
+                    rise_db: float = MAX_PEAK_RISE_DB) -> float:
+    """The most gain `harmonics` can have before `x` plus them peaks more
+    than `rise_db` above `x`'s own peak. Exact, sample by sample: each one
+    has the ceiling less itself to spare, in the direction it is pushed."""
+    if not x.size:
+        return float("inf")
+    ceiling = float(np.abs(x).max()) * 10 ** (rise_db / 20)
+    most, block = float("inf"), 1 << 20
+    for start in range(0, x.shape[0], block):
+        push = harmonics[start:start + block]
+        room = ceiling - x[start:start + block] * np.sign(push)
+        size = np.abs(push)
+        moved = size > 1e-9    # less than that is not a push, and overflows
+        if moved.any():
+            most = min(most, float((room[moved] / size[moved]).min()))
+    return most
+
+
 def _air_plan(x: np.ndarray, rate: int, tune_hz: float, drive: float,
               bias: float, guide: np.ndarray | None) -> dict:
     """Everything `excite` works out before the amount: the harmonics
@@ -235,7 +262,9 @@ def _air_plan(x: np.ndarray, rate: int, tune_hz: float, drive: float,
         wet = _band(harmonics, rate, BAND_LOW_HZ, BAND_HIGH_HZ)
         cross, added = _mean_product(dry, wet), _mean_product(wet, wet)
     del dry, wet
-    plan.update(harmonics=harmonics, guided_cross=cross, guided_added=added)
+    plan.update(harmonics=harmonics, guided_cross=cross, guided_added=added,
+                # On the harmonics as they go in, so after the guide.
+                max_gain=gain_under_peak(x, harmonics))
     return plan
 
 
@@ -247,8 +276,8 @@ def excite(x: np.ndarray, rate: int, amount_db: float = DEFAULT_AIR_DB,
     """Add `amount_db` of generated harmonics to the top octave (16-20 kHz).
 
     The amount is measured, not mixed: the harmonic signal is scaled so the
-    band actually rises by the figure asked for, and the report says what
-    it rose by. A mix control that means "some" is how an exciter ends up
+    band actually rises by the figure asked for -- or by as much as fits
+    under MAX_PEAK_RISE_DB -- and the report says what it rose by. A mix control that means "some" is how an exciter ends up
     used at three times the intended depth.
 
     `guide`, per sample 0 to 1 (see `stems.load_air_guide`), is where the
@@ -268,6 +297,8 @@ def excite(x: np.ndarray, rate: int, amount_db: float = DEFAULT_AIR_DB,
         return x, report
     harmonics, before = plan.pop("harmonics"), plan["before"]
     gain = gain_from_stats(before, plan["cross"], plan["added"], amount_db)
+    if gain > plan["max_gain"]:
+        gain, report["peak_limited"] = plan["max_gain"], True
     if guide is not None:
         report["guided"] = True
         report["guide_mean"] = float(np.mean(guide))

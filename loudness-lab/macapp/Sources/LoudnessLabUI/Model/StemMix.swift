@@ -98,6 +98,13 @@ enum StemMix {
             var note: String?
             var guided: Bool?
             var before: Double, cross: Double, added: Double
+            /// The most air the track's peaks have room for. Nil in a
+            /// mix.json from before it was kept.
+            var maxGain: Double?
+
+            enum CodingKeys: String, CodingKey {
+                case available, note, guided, before, cross, added, maxGain = "max_gain"
+            }
         }
         var version: Int
         var path: String
@@ -220,8 +227,9 @@ enum StemMix {
         }
         let air = clamp(choice.airDB, limits.airMaxDB)
         if bundle.air.available, air > 0 {
-            out["air"] = quadraticGain(energy: bundle.air.before, cross: bundle.air.cross,
+            let wanted = quadraticGain(energy: bundle.air.before, cross: bundle.air.cross,
                                        layerEnergy: bundle.air.added, amountDB: air)
+            out["air"] = min(wanted, bundle.air.maxGain ?? .infinity)
         }
         return out
     }

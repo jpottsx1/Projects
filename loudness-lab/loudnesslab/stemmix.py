@@ -143,6 +143,9 @@ def layer_gains(info: dict, choice: dict) -> dict[str, float]:
     if lift["available"] and amount > 0:
         gains["air"] = air.gain_from_stats(lift["before"], lift["cross"],
                                            lift["added"], amount)
+        # As `air.excite` stops it. Absent from a mix.json made before this.
+        if lift.get("max_gain") is not None:
+            gains["air"] = min(gains["air"], lift["max_gain"])
     return {name: float(g) for name, g in gains.items()}
 
 
@@ -323,7 +326,8 @@ def prepare(job: dict, bundle: Path, separate=None) -> dict:
                 "before": plan.get("before", 0.0), "cross": plan.get("cross", 0.0),
                 "added": plan.get("added", 0.0),
                 "guided_cross": plan.get("guided_cross", 0.0),
-                "guided_added": plan.get("guided_added", 0.0)}
+                "guided_added": plan.get("guided_added", 0.0),
+                "max_gain": plan.get("max_gain")}
     if air_info["available"]:
         layers["air"] = plan.pop("harmonics").astype(np.float32)
     del plan

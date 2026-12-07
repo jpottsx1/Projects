@@ -277,7 +277,7 @@ tr:last-child td { border-bottom: 0; }
 <p><em>dB the peaks may be taken down so a track can reach the target. 0 is off.</em></p>
 <p>On older masters the ceiling, not the target, decides the level: their peaks stand 12-15 dB over their loudness, so turning them up to -11.5 puts the peaks over -1 dBTP long before the loudness gets there. Nineteen tracks off a 1984 compilation needed 0-5.5 dB off their peaks to land, and without it nine of ten ended 1-4 dB short.</p>
 <p>Platinum Notes does this. Given three of those tracks it turned each to -11.5 and took 1.5-3.3 dB off the peaks, with no EQ and the loudness range within 0.4 LU -- and let the peaks finish over 0 dBTP. Here the ceiling still holds, so the same tracks take about 1 dB more.</p>
-<p>Only the peaks move: the gain dips for the few milliseconds around a hit too tall for the ceiling and comes back over 20 ms. The cost is the top of the loudest hits, which is why there is a cap. A track that would need more than this is turned up only as far as this allows, and ends short by the rest. Never on a track de-clipping changed: putting those peaks back was the point.</p>
+<p>Only the peaks move: the gain dips for the few milliseconds around a hit too tall for the ceiling and comes back over 20 ms. The cost is the top of the loudest hits, which is why there is a cap. A track that would need more than this is turned up only as far as this allows, and ends short by the rest. Peaks de-clipping put back are taken down like any others, so a few of them don&#x27;t hold the whole track under the target.</p>
 <h2>The run</h2>
 <h3>Only the first</h3>
 <p><em>Off by default: everything ticked gets processed.</em></p>

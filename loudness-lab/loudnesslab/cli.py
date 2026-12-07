@@ -2001,8 +2001,8 @@ def build_parser() -> argparse.ArgumentParser:
                      help="where the peak ceiling would stop levelling short "
                           "of --target, take up to this many dB off the "
                           "peaks instead (default "
-                          f"{profiles.FIELDS['peak_limit']:.0f} dB; 0 is off). Not "
-                          "on a track --declip changed: its peaks are the point")
+                          f"{profiles.FIELDS['peak_limit']:.0f} dB; 0 is off). Peaks "
+                          "--declip put back are limited too")
     sub.add_argument("--punch", type=float, default=None,
                      help="dB of attack emphasis on each kick, in "
                           "2-6 kHz (default: 0, off). Adds no energy: the band "

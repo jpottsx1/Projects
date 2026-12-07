@@ -132,7 +132,7 @@ def _levelled_label(label: str, gain_db: float) -> str:
     return levelled if label == "unchanged" else f"{label}, {levelled}"
 
 
-def _level_to_target(audio, job: dict, measured: dict, may_limit: bool = True):
+def _level_to_target(audio, job: dict, measured: dict):
     """Bring the finished audio to the profile's level. Returns the audio,
     the gain applied, the resulting true peak, and what the limiter did
     (None where it did nothing).
@@ -142,13 +142,14 @@ def _level_to_target(audio, job: dict, measured: dict, may_limit: bool = True):
     anyway, since the lossless gain writer works only on MP3.
 
     Where the ceiling would stop the gain short, up to `peak_limit` dB comes off
-    the peaks instead (limit.py), unless `may_limit` says the peaks are the
-    point: ones de-clipping has just put back.
+    the peaks instead (limit.py). Peaks de-clipping has just put back
+    included: left alone, two medleys ended 3-4 dB short of the target for
+    a few restored hits (Jeff, 2026-12-06).
     """
     value = measured.get(job["estimator"])
     if value is None:
         return audio, 0.0, measured.get("true_peak_dbtp", float("nan")), None
-    if may_limit and job.get("peak_limit", 0.0) > 0:
+    if job.get("peak_limit", 0.0) > 0:
         # The peak already measured, so a track the gain fits is let
         # through without the limiter working out its peaks again.
         known = [p for p in (measured.get("true_peak_dbtp"),
@@ -463,8 +464,7 @@ def _one(job: dict) -> dict:
             # having started -- part of the library at the target and part
             # several dB hot.
             after, match_db, final, limited = _level_to_target(
-                after, job, processed,
-                may_limit=not (clip is not None and clip["restored"]))
+                after, job, processed)
             peak = final
             out_audio, out_audio_rate = after, decode.TARGET_RATE
             if untouched and limited is None and native_rate != decode.TARGET_RATE:
@@ -507,17 +507,16 @@ def _one(job: dict) -> dict:
             # would be played out. A pair whose B was only matched to A
             # showed the sub, air and body with the levelling blank, and
             # never let the level be heard (2026-11-02).
-            may_limit = not (clip is not None and clip["restored"])
             b, match_db, peak, limited = _level_to_target(
-                after, job, processed, may_limit=may_limit)
+                after, job, processed)
             b_measured = limited["measured"] if limited is not None else {
                 key: (None if processed.get(key) is None
                       else processed[key] + match_db)
                 for key in ("lufs_i", "s_p95", "true_peak_dbtp")}
             # A is the original matched to B on integrated loudness, or the
             # comparison just measures which is louder: louder wins every
-            # blind test regardless of whether it is better. A is limited
-            # only as B was allowed to be; where its peaks stop it short, B
+            # blind test regardless of whether it is better. Where A's
+            # peaks stop it short, B
             # comes down to meet it, so the pair stays matched and the Level
             # column says how far short of the target B ended.
             lower_b = 0.0
@@ -526,7 +525,7 @@ def _one(job: dict) -> dict:
                 a, _, _, a_limited = _level_to_target(
                     original, {**job, "estimator": "lufs_i",
                                "target": b_measured["lufs_i"]},
-                    measure_once(original), may_limit=may_limit)
+                    measure_once(original))
                 a_lufs = (a_limited["measured"]["lufs_i"] if a_limited is not None
                           else bs1770.measure(a)["lufs_i"])
                 if a_lufs is not None and b_measured["lufs_i"] - a_lufs > 0.05:

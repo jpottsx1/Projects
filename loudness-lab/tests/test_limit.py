@@ -140,7 +140,7 @@ class TestThroughTheCommand(unittest.TestCase):
         m = bs1770.measure(x)
         self.target = m["lufs_i"] + (-1.0 - m["true_peak_dbtp"]) + 3.0
 
-    def _run(self, peak_limit: str) -> tuple[dict, float]:
+    def _run(self, peak_limit: str, *extra: str) -> tuple[dict, float]:
         out = self.dir / f"out{peak_limit}"
         buffer = io.StringIO()
         with contextlib.redirect_stdout(buffer):
@@ -150,12 +150,13 @@ class TestThroughTheCommand(unittest.TestCase):
                              "--format", "flac", "--porcelain",
                              "--target", f"{self.target:.3f}",
                              "--estimator", "lufs_i", "--peak-ceiling", "-1",
-                             "--peak-limit", peak_limit])
+                             "--peak-limit", peak_limit, *extra])
         self.assertEqual(code, 0, buffer.getvalue())
         events = [json.loads(line) for line in buffer.getvalue().splitlines()
                   if line.strip()]
         track = [e for e in events if e.get("phase") == "process"][-1]
         manifest = json.loads((out / "manifest.json").read_text())
+        self.manifest = manifest["tracks"][0]
         written = Path(manifest["tracks"][0]["variants"][0]["path"])
         from loudnesslab import decode
         return track, bs1770.measure(decode.decode(written))["lufs_i"]
@@ -169,6 +170,20 @@ class TestThroughTheCommand(unittest.TestCase):
         track, reached = self._run("0")
         self.assertIsNone(track["limit_db"])
         self.assertLess(reached, self.target - 2.5)
+
+    def test_peaks_de_clipping_put_back_are_limited_too(self):
+        """They were left alone until 2026-12-06, and a few restored hits
+        held two medleys 3-4 dB under the target."""
+        # Smooth hits run into full scale: flat tops with clean shoulders.
+        x = peaky() * 0.5
+        hit_n = int(0.02 * RATE)
+        hit = 1.3 * np.hanning(hit_n) * np.sin(2 * np.pi * 400 * np.arange(hit_n) / RATE)
+        for start in range(RATE // 4, x.shape[0] - hit_n, RATE // 2):
+            x[start:start + hit_n] += hit[:, None].astype(np.float32)
+        subbass.write_flac(self.src / "old master.flac", np.clip(x, -1, 1), RATE)
+        track, _ = self._run("6", "--declip")
+        self.assertGreater(self.manifest["clips_restored"], 0)
+        self.assertGreater(track["limit_db"], 1.0)
 
 
 if __name__ == "__main__":

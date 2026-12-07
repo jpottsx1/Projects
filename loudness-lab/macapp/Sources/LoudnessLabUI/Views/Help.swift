@@ -739,8 +739,9 @@ enum Help {
         a hit too tall for the ceiling and comes back over 20 ms. The cost \
         is the top of the loudest hits, which is why there is a cap. A track \
         that would need more than this is turned up only as far as this \
-        allows, and ends short by the rest. Never on a track de-clipping \
-        changed: putting those peaks back was the point.
+        allows, and ends short by the rest. Peaks de-clipping put back \
+        are taken down like any others, so a few of them don't hold the whole \
+        track under the target.
         """)
 
     // MARK: - The run

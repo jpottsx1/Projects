@@ -9,6 +9,7 @@ import LoudnessKit
 /// processed are marked, and the rest are visibly out of range rather than
 /// absent.
 struct QueuePanel: View {
+    @Environment(\.loudnessLabAppearance) private var appearance
     @ObservedObject var queue: Queue
     let limit: Int
     /// The path being previewed, if any, and what to do on the space bar.
@@ -205,7 +206,7 @@ struct QueuePanel: View {
             Spacer(minLength: 4)
 
             if previewPlayer.isPlaying && previewing == item.path {
-                Image(systemName: "speaker.wave.2.fill").foregroundStyle(Color.accentColor)
+                Image(systemName: "speaker.wave.2.fill").foregroundStyle(appearance.accentColor)
                     .help("Previewing. Space stops it.")
             }
             if let lufs = item.lufsI {
@@ -222,8 +223,8 @@ struct QueuePanel: View {
         // dimmed: the empty checkbox says it, and a greyed-out name after
         // "None" read as the tracks having gone somewhere (Jeff, 2026-09-28).
         .opacity(item.included && !inRange ? 0.45 : 1.0)
-        .background(highlighted == item.path ? Color.accentColor.opacity(0.22)
-                    : inRange && item.included ? Color.accentColor.opacity(0.08) : Color.clear)
+        .background(highlighted == item.path ? appearance.accentColor.opacity(0.22)
+                    : inRange && item.included ? appearance.accentColor.opacity(0.08) : Color.clear)
     }
 
     private var footer: some View {

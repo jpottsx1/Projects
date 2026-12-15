@@ -10,6 +10,7 @@ import AppKit
 /// result back, because a number cannot tell you whether a seam is right
 /// and an ear can.
 struct IntroPanel: View {
+    @Environment(\.loudnessLabAppearance) private var appearance
     @ObservedObject var engine: IntroEngine
     /// The ticked tracks in the queue, which is where "what to work on" is
     /// already decided everywhere else in the app.
@@ -79,7 +80,7 @@ struct IntroPanel: View {
             .frame(maxWidth: 1180, alignment: .leading)
             .frame(maxWidth: .infinity, alignment: .center)
         }
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background(appearance.surfaceColor)
         .onChange(of: current?.path) { old, new in
             if clearMade, old != nil, old != new, !engine.isBusy { engine.forgetMade() }
         }
@@ -157,7 +158,7 @@ struct IntroPanel: View {
     private func trackSummary(_ track: IntroEngine.Track) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
-                Chip(String(format: "%.1f BPM", track.bpm), tint: .accentColor)
+                Chip(String(format: "%.1f BPM", track.bpm), tint: appearance.accentColor)
                 Chip(String(format: "first bar at %.2f s", track.joinSeconds))
                 if track.pickupSeconds > 0 {
                     Chip(String(format: "vocal pickup %.2f s kept", track.pickupSeconds))
@@ -289,7 +290,7 @@ struct IntroPanel: View {
             HStack(spacing: 12) {
                 Image(systemName: selected ? "largecircle.fill.circle" : "circle")
                     .font(.title3)
-                    .foregroundStyle(selected ? Color.accentColor : .secondary)
+                    .foregroundStyle(selected ? appearance.accentColor : .secondary)
                 Text(best ? "Best match" : "Bar \(source.bar)")
                     .fontWeight(selected ? .semibold : .regular)
                     .frame(width: 96, alignment: .leading)
@@ -330,10 +331,10 @@ struct IntroPanel: View {
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 12).padding(.vertical, 8)
-            .background(selected ? Color.accentColor.opacity(0.10) : Color.secondary.opacity(0.05),
+            .background(selected ? appearance.accentColor.opacity(0.10) : Color.secondary.opacity(0.05),
                         in: RoundedRectangle(cornerRadius: 8))
             .overlay(RoundedRectangle(cornerRadius: 8)
-                .stroke(selected ? Color.accentColor.opacity(0.55) : Color.clear, lineWidth: 1))
+                .stroke(selected ? appearance.accentColor.opacity(0.55) : Color.clear, lineWidth: 1))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -631,6 +632,7 @@ private extension IntroPanel {
 /// A titled, bordered section: the one container every group of controls in
 /// the panel sits in, so they read as parts of one page.
 struct PanelCard<Accessory: View, Content: View>: View {
+    @Environment(\.loudnessLabAppearance) private var appearance
     let title: String
     let subtitle: String?
     let accessory: Accessory
@@ -660,7 +662,7 @@ struct PanelCard<Accessory: View, Content: View>: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 12))
+        .background(appearance.cardColor, in: RoundedRectangle(cornerRadius: 12))
         .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.primary.opacity(0.08)))
     }
 }
@@ -703,6 +705,7 @@ struct OptionLabel: View {
 
 /// A pill that lights up when on, for choices where several can be on.
 struct ChipToggleStyle: ToggleStyle {
+    @Environment(\.loudnessLabAppearance) private var appearance
     @Environment(\.isEnabled) private var enabled
 
     func makeBody(configuration: Configuration) -> some View {
@@ -713,7 +716,7 @@ struct ChipToggleStyle: ToggleStyle {
             }
             .padding(.horizontal, 12).padding(.vertical, 5)
             .foregroundStyle(configuration.isOn ? Color.white : Color.primary)
-            .background(configuration.isOn ? Color.accentColor : Color.secondary.opacity(0.14),
+            .background(configuration.isOn ? appearance.accentColor : Color.secondary.opacity(0.14),
                         in: Capsule())
             .opacity(enabled ? 1 : 0.5)
         }

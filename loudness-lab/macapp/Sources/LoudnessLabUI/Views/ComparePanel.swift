@@ -10,6 +10,7 @@ import SwiftUI
 /// the tool has said so in its own output from the beginning, and a UI that
 /// labels the buttons hands that bias straight back.
 struct ComparePanel: View {
+    @Environment(\.loudnessLabAppearance) private var appearance
     @ObservedObject var player: ABPlayer
     let track: Manifest.Track?
     @Binding var blind: Bool
@@ -167,7 +168,7 @@ struct ComparePanel: View {
                     .padding(.vertical, 8)
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(player.selected == variant.id ? .accentColor : .gray.opacity(0.35))
+                .tint(player.selected == variant.id ? appearance.accentColor : .gray.opacity(0.35))
                 .keyboardShortcut(shortcut(for: index), modifiers: [])
                 .help(Help.switching.summary)
             }

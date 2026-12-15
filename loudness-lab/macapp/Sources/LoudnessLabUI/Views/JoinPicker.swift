@@ -10,6 +10,7 @@ import SwiftUI
 /// and the marker snapping to them (a join between beats would only be a way
 /// to make a bad edit).
 struct JoinPicker: View {
+    @Environment(\.loudnessLabAppearance) private var appearance
     @ObservedObject var engine: IntroEngine
     let track: IntroEngine.Track
 
@@ -107,7 +108,7 @@ struct JoinPicker: View {
         }
         .overlay(PlayheadLayer(engine: engine, window: 0...max(total, 0.001)))
         .frame(height: 52)
-        .background(Color(nsColor: .textBackgroundColor))
+        .background(appearance.wellColor)
         .clipShape(RoundedRectangle(cornerRadius: 8))
         .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.primary.opacity(0.12)))
         .help("The whole track. Click or drag to move the \(outro ? "exit" : "join"); it snaps to a bar line.")
@@ -136,7 +137,7 @@ struct JoinPicker: View {
                                window: JoinMath.window(center: frozenCenter ?? joinSeconds,
                                                        width: detailSeconds, total: total)))
         .frame(height: 150)
-        .background(Color(nsColor: .textBackgroundColor))
+        .background(appearance.wellColor)
         .clipShape(RoundedRectangle(cornerRadius: 8))
         .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.primary.opacity(0.12)))
         .help("Zoomed in on the join, with the bar lines drawn. Click or drag to place "
@@ -232,13 +233,13 @@ struct JoinPicker: View {
         // The join.
         if joinX >= -1 && joinX <= size.width + 1 {
             var line = Path(); line.move(to: CGPoint(x: joinX, y: 0)); line.addLine(to: CGPoint(x: joinX, y: size.height))
-            context.stroke(line, with: .color(.accentColor), lineWidth: 2)
+            context.stroke(line, with: .color(appearance.accentColor), lineWidth: 2)
             var flag = Path()
             flag.move(to: CGPoint(x: joinX, y: 0))
             flag.addLine(to: CGPoint(x: joinX + 9, y: 0))
             flag.addLine(to: CGPoint(x: joinX, y: 9))
             flag.closeSubpath()
-            context.fill(flag, with: .color(.accentColor))
+            context.fill(flag, with: .color(appearance.accentColor))
         }
     }
 
@@ -432,6 +433,7 @@ enum StripDrawing {
 /// the new intro occupies tinted, the join marked, and the playhead on it.
 /// Clicking it plays from there.
 struct EditStrip: View {
+    @Environment(\.loudnessLabAppearance) private var appearance
     @ObservedObject var engine: IntroEngine
     let render: IntroEngine.Render
     let envelope: JoinEnvelope
@@ -447,7 +449,7 @@ struct EditStrip: View {
                 if isOutro {
                     let from = max(0, min(joinX, size.width))
                     context.fill(Path(CGRect(x: from, y: 0, width: size.width - from, height: size.height)),
-                                 with: .color(.accentColor.opacity(0.16)))
+                                 with: .color(appearance.accentColor.opacity(0.16)))
                     if size.width - from > 70 {
                         context.draw(Text("new outro").font(.system(size: 10).weight(.medium))
                                         .foregroundColor(.primary.opacity(0.7)),
@@ -456,7 +458,7 @@ struct EditStrip: View {
                 } else {
                     context.fill(Path(CGRect(x: 0, y: 0, width: max(0, min(joinX, size.width)),
                                              height: size.height)),
-                                 with: .color(.accentColor.opacity(0.16)))
+                                 with: .color(appearance.accentColor.opacity(0.16)))
                     if joinX > 60 {
                         context.draw(Text("new intro").font(.system(size: 10).weight(.medium))
                                         .foregroundColor(.primary.opacity(0.7)),
@@ -465,7 +467,7 @@ struct EditStrip: View {
                 }
                 var line = Path()
                 line.move(to: CGPoint(x: joinX, y: 0)); line.addLine(to: CGPoint(x: joinX, y: size.height))
-                context.stroke(line, with: .color(.accentColor), lineWidth: 2)
+                context.stroke(line, with: .color(appearance.accentColor), lineWidth: 2)
             }
             .overlay(EditPlayhead(engine: engine, render: render, total: envelope.seconds))
             .contentShape(Rectangle())
@@ -475,7 +477,7 @@ struct EditStrip: View {
             })
         }
         .frame(height: 56)
-        .background(Color(nsColor: .textBackgroundColor))
+        .background(appearance.wellColor)
         .clipShape(RoundedRectangle(cornerRadius: 8))
         .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.primary.opacity(0.12)))
         .help(render.kind == .outro

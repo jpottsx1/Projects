@@ -273,6 +273,8 @@ loudnesslab/     the Python: bs1770, spectrum, subbass, declip, expand,
                  stems (Demucs: a drum stem for kicks, a guide for air),
                  machine (drum machine? the kick's own sound; measured only),
                  bassline (a sub tone under the bass notes),
+                 warp (a drummer's drift stretched out: Rubber Band, a
+                 time map from the beats found on the drum part)
                  intro (intro edits: a cold-start track given an intro
                  made from its own instrumental; Session = `intro --serve`)
                  stemmix (the Stem Mix sheet's layers: four stems, the sub
@@ -280,7 +282,7 @@ loudnesslab/     the Python: bs1770, spectrum, subbass, declip, expand,
                  live by the app, written by `subbass --stem-mix`)
 tests/           its tests
 tools/           make_golden.py, build_help.py, the five checkers, measure_stem_kicks.py,
-                 measure_drift.py
+                 measure_drift.py, warp_beats.py
 docs/help/       guide.md, the hand-written half of the help
 macapp/
   Sources/LoudnessKit/    the port: DSP, Loudness, Process, IO, Library
@@ -1850,6 +1852,103 @@ of the code each turned a test red.
 everywhere (see Stems); in particular Demucs on a 1960s kit, quiet kicks,
 room mics and tape are the unknowns the report is for. The first run wants
 a folder of live-drummer records with Sweet Caroline in it.
+
+## Beat warping: a drummer's drift taken out (2026-12-17)
+
+Jeff asked whether the beats found on the drum stem could pull a whole song
+onto one steady BPM, as DJ.Studio's "Stabilize" does (it chops a track into
+beats and stretches each onto its grid, with Rubber Band by default; its
+help centre says nothing of doing it per stem). Built as a test:
+`loudnesslab/warp.py`, `tools/warp_beats.py`, and `Warp to Steady
+Tempo.command` from Finder (songs, then "Keep the feel" or "Every beat
+straight"; FLAC copies in `~/Music/LoudnessLab/Warped`, report in
+`scans/warp-*.txt`). Nothing in the app yet.
+
+- **The beats** are `measure_drift.measure`'s, unchanged. **The grid** is
+  the line through the found beats (the song keeps its length and average
+  tempo). **The map** pins each found beat to it; before the first and
+  after the last, the audio plays at its own speed. **The stretch** is
+  Signalsmith Stretch (MIT, so it can ship), on the WHOLE original mix;
+  Rubber Band R3 (GPL -- not in anything sold without its commercial
+  licence) stays as `--engine rubberband`, the reference.
+  Not per stem: every stem would get the same map, so splitting buys only
+  Demucs' artifacts, and the cached drum part is 8 kHz anyway.
+- **Modes.** `feel` (default) pins each beat to the grid plus its own push
+  or pull against a line through 8 found beats either side: the drift goes,
+  the feel stays. `beats` pins each to the grid: machine-straight. `bars`
+  pins found bar lines only -- the first idea for keeping the feel, and the
+  weakest: Sweet Caroline has 68 bar lines on an onset, and between them the
+  drift stayed.
+- **Not pinned:** a beat carried on with no onset, a push over 60 ms
+  (`MAX_PUSH_S`, a wrong beat and not feel), and a segment stretched over 8%
+  between bar lines or 16% between beats (`MAX_STRETCH*`; at 8% the
+  synthetic drummer's 5-20 ms push had three beats thrown out as wrong).
+- **Rubber Band turns a song down if its output would clip.** Sweet
+  Caroline's MP3 decodes with overs (peak 1.04) and came back 2.7 dB quieter
+  throughout. `stretch` hands it the audio at peak 0.5 and scales back after
+  (`STRETCH_PEAK`), and passes `--ignore-clipping`; its file writer clips at
+  full scale even so, which the headroom is for. R3 itself loses 0.31 dB on
+  white noise and 0.1-0.2 dB on music, with or without overs.
+
+The check is the beats followed AGAIN on the warped drum part (the cached
+drums and bass through the same map), not the map's own idea of where they
+went. Synthetic drummer (4% over 40 bars, 5-20 ms push, a stop): bar lines
+94 ms off one tempo before, 0.3 ms after (`bars`) / 0.6 (`beats`); tempo
+spread 3.4% to 0.4% / 0.07%; `feel` keeps the push (median within 25% of
+before) and `beats` takes it out. `tests/test_warp.py`, 15 tests; 13
+breakages of the code tried, 12 turned them red (the one that did not: a
+beat counted in its own neighbourhood when reading its push, about 6% less
+push).
+
+**Sweet Caroline (Single Version), the first real record:** drummer 124.8
+to 130.8 BPM, spread 4.7%, steady tempo 127.8. Bar lines 91 ms off one
+tempo before; after, 9.8 ms with `feel` (its push is 6.5 ms median), 3.5 ms
+with `beats`, 21.6 with `bars`. Tempo spread after 1.3% / 1.1% / 3.1%. Only
+256 of 408 beats sat on an onset (a 26-beat stretch with none), and those
+in between ride. **Nobody has listened to it yet** -- whether the stretch is
+audible on vocals and cymbals, and whether "steady" sounds better or just
+stiffer, is the open question.
+
+**Beats are numbered by time, not counted** (`warp.beat_numbers`). Disco
+Inferno (The Trammps, 10:51) came out with its tempo spread barely moved,
+by both engines -- and the stretch was right: warped beats sat within
+0.2 ms of the map, minute by minute. The MAP was wrong: at 10:10 and 10:25
+the follower took an off-beat hit as a beat (gaps of 230 ms where a beat is
+466), every later beat there was counted one too many, pinned a beat late,
+and that stretch came out at 124 BPM against 128.7. A "beat" under
+`EXTRA_BEAT` (0.75) of a beat after the last is now an extra; of the two,
+the one further from a whole number of beats after the beat before them is
+dropped. A gap of n beats adds n. The report's "off one tempo" figures are
+read against the same numbers, or an extra in the check reads as drift.
+After it: bar lines 239 ms off one tempo before, 22 ms after, and to
+10:00 the warped song sits on one tempo (half a minute at a time, within
+the feel). **Still wrong: the last 50 s** (10:00-10:51), up to 400 ms off --
+the follower loses the beat in the outro (extras at 10:10, 10:11, 10:25),
+and what is pinned there is wrong. The fix wanted: no pins where the
+follower's beats go irregular, so that stretch rides between good anchors.
+The "tempo spread after" in the report is `measure_drift`'s, which still
+counts beats, so on a track like this it overstates what is left.
+
+### Signalsmith Stretch, so it can be sold (2026-12-17)
+
+Rubber Band is GPL; Jeff asked what Signalsmith Stretch (MIT) would take.
+Little: it is one header plus its `linear` library, vendored unchanged in
+`native/vendor` (versions in its README). It has no time map -- a stretch is
+an input block and an output block of different lengths -- so
+`native/warp_stretch.cpp` makes one: output in 256-frame blocks, each fed
+the input that brings the stretcher's processing time (output position plus
+`outputLatency()`) to where the map puts it, plus `inputLatency()`; the
+library's own recipe (`outputSeek`, `process`, `flush`) for the ends. Raw
+float32 in and out, the map in Rubber Band's format. `warp.py` builds it
+with clang++ -O3 and Accelerate on first use, into
+`~/Library/Caches/LoudnessLab/warp_stretch-<hash of the source>`, so new
+source builds anew. The Swift app could link the same header directly
+(C++ interop) rather than run a program.
+
+Clicks every half second through a 10% stretch land within 0.5 ms of the
+map with Signalsmith, 1.5 ms with Rubber Band. Both engines pass every test
+in `tests/test_warp.py` (the drummer class runs once per engine). Feeding
+the input with no latency term, or at one fixed ratio, each turned them red.
 
 ## Open
 

@@ -1922,12 +1922,83 @@ dropped. A gap of n beats adds n. The report's "off one tempo" figures are
 read against the same numbers, or an extra in the check reads as drift.
 After it: bar lines 239 ms off one tempo before, 22 ms after, and to
 10:00 the warped song sits on one tempo (half a minute at a time, within
-the feel). **Still wrong: the last 50 s** (10:00-10:51), up to 400 ms off --
-the follower loses the beat in the outro (extras at 10:10, 10:11, 10:25),
-and what is pinned there is wrong. The fix wanted: no pins where the
-follower's beats go irregular, so that stretch rides between good anchors.
-The "tempo spread after" in the report is `measure_drift`'s, which still
-counts beats, so on a track like this it overstates what is left.
+the feel). The last 50 s were still wrong then; the next section fixed them.
+
+### Twelve disco records, and what lost the beat on half of them (2026-12-17)
+
+Jeff asked for disco from the DisCoTags library to fix. Twelve live-drummer
+records from `/Volumes/Extreme SSD/All DJ Music/1970s/<year>/Disco` (mostly
+12" mixes; left out: tempo changes the record means -- Love Hangover, Last
+Dance, MacArthur Park, I Will Survive's intro -- and the machine-steady --
+I Feel Love, Supernature, Stayin' Alive's loop, Rock Your Baby). The first
+run fixed six and failed six (Disco Inferno 12", Love Is the Message, Get
+Down Tonight, Turn the Beat Around, Native New Yorker, Boogie Nights). Three
+things were wrong, and the check itself was one of them:
+
+- **The check leaned on the follower.** The follower run again on the
+  warped drums loses them where it lost the original, so a good warp could
+  read as a failure: Turn the Beat Around read 86 ms after, and by its
+  kicks it was 5. `warp.kick_drift_ms` is the check that does not lean on
+  it: the KICKS, 8 s at a time, against one steady grid (their circular
+  mean, folded at a beat; unwrapped along the song). The report gives it
+  first. The window's place is where its kicks are, not where it starts
+  (the song's last window is short; a test caught it).
+- **A bug of mine: `push` chose a beat's neighbours by place in the list,
+  not by number.** After `beat_numbers` came in, an extra or a skipped beat
+  parts the two, and after a dozen the window slid off the beat it was for:
+  Disco Inferno 12" kept 9 anchors of 1128, Get Down Tonight 7 of 934 --
+  not warped at all. The fix alone made all twelve steady by their kicks.
+- **The follower slides onto the off-beat.** Disco's open hi-hat is on
+  every "and", as strong as the beat on the drum part. Native New Yorker at
+  1:20: a "beat" half a beat after the last, then 20 s on the off-beat, the
+  kick 14% on the followed beats and 31% half a beat off (89% on, elsewhere).
+  `warp.drop_off_beats`: a beat is on the off-beat where, over 4 beats
+  either side, more have a kick half a beat away than on them (and at least
+  two). **They are taken out, not moved onto the kick.** Moving was tried
+  twice and failed twice: one beat in a run left unmoved, or one moved onto
+  a syncopated kick, sits half a beat from its neighbours, `beat_numbers`
+  cannot tell 1.5 beats from 1 or 2, and every beat after is numbered wrong
+  (Bad Luck's warped copy, 4 beats moved: bar lines 8 ms off one tempo to
+  98; MFSB by its kicks, 5 ms to 110). Taken out, the beats either side are
+  both on the beat. And `beat_numbers` now gives NaN to a "beat" within 0.2
+  of half way between beats, up to 4 beats after the last kept (`HALF_OFF`):
+  further on, a drummer's drift could put a real one there.
+  **Not covered:** a slide onto the off-beat where there are no kicks (a
+  breakdown), held past 4 beats -- it is numbered half a beat out.
+
+After all three (Signalsmith, `feel`; kicks off one tempo, median ms):
+
+| Record | before | after | off-beats taken out |
+|---|---|---|---|
+| Earth, Wind & Fire -- Boogie Wonderland (12") | 173 | 1.8 | 0 |
+| Vicki Sue Robinson -- Turn the Beat Around (12") | 207 | 4.4 | 1 |
+| MFSB -- Love Is the Message | 30 | 4.3 | 149 |
+| Harold Melvin -- Bad Luck (12") | 170 | 4.5 | 0 |
+| Thelma Houston -- Don't Leave Me This Way (12") | 92 | 4.8 | 0 |
+| KC -- Get Down Tonight (long) | 120 | 4.8 | 6 |
+| Trammps -- Disco Inferno (12") | 138 | 5.3 | 20 |
+| Odyssey -- Native New Yorker (12") | 206 | 5.9 | 51 |
+| Chic -- Good Times (longer) | 54 | 6.5 | 0 |
+| Van McCoy -- The Hustle | 51 | 7.2 | 15 |
+| Heatwave -- Boogie Nights | 36 | 8.2 | 13 |
+| KC -- That's the Way I Like It (12") | 243 | 10.1 | 0 |
+| The Trammps -- Disco Inferno (album) | 248 | 8.8 | 23 |
+| Bee Gees -- Jive Talkin' | 10 | 5.3 | 15 |
+| Neil Diamond -- Sweet Caroline | 36 | 9.0 | 41 |
+
+The follower's bar lines, re-followed on the warped drums, now agree (all
+fifteen 4-15 ms after; Disco Inferno 240 to 4.2). Disco Inferno's outro is
+fixed: from 2:30 to 10:51 its kicks sit within about 10 ms of one place on
+the grid (the first two minutes sit 30 ms earlier, a shift spread over
+half a minute). MFSB has few kicks (a fifth of its windows judged) and 149
+of 290 followed beats were on the off-beat; 95 pinned. Report:
+`scans/warp-disco-shortlist-2026-12-17.txt`; copies in
+`~/Music/LoudnessLab/Warped` (the "rubberband" ones, and Sweet Caroline's
+"every beat" and "bar lines", are from before these fixes).
+`tests/test_warp.py`: 32 tests; every new piece broken on purpose turned
+one red (push by place, nothing dropped, no window, phase not followed,
+no half-off rule, a steady copy read against a line, the window placed at
+its start, a map that does nothing). **Still nobody has listened.**
 
 ### Signalsmith Stretch, so it can be sold (2026-12-17)
 

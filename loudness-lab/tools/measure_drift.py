@@ -399,7 +399,10 @@ def measure(x: np.ndarray, parts: dict[str, np.ndarray], rate: int,
         estimate = estimate_bpm(onsets["kit"], rate, x.shape[0])
     hint, hint_from = tempo_hint(estimate, tag)
     out = {"tag": tag, "estimate": estimate, "hint": hint, "hint_from": hint_from,
-           "seconds": x.shape[0] / rate, "onsets": {k: int(v.size) for k, v in onsets.items()}}
+           "seconds": x.shape[0] / rate, "onsets": {k: int(v.size) for k, v in onsets.items()},
+           # The kicks themselves, for the warp: which side of the beat the
+           # follower is on (`warp.drop_off_beats`), and its own check.
+           "kicks": onsets["kick"]}
     if hint is None:
         out["failed"] = "no tempo: too few drum onsets, and no tag"
         return out

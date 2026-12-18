@@ -16,9 +16,11 @@ FLAC in --out (default ~/Music/LoudnessLab/Warped), its tags carried but not
 its Serato cues and beatgrid, whose timeline is no longer the file's.
 
 Then it checks itself: the cached drum and bass parts go through the same
-map, the beats are followed again on the warped drums, and the report gives
-before and after -- the tempo spread, and how far the bar lines and the
-beats sit off one steady tempo, in ms.
+map, and the report gives before and after. First how far the KICKS sit off
+one steady tempo (`warp.kick_drift_ms`): the check that does not lean on the
+beat-follower, which can lose the warped drums as it lost the original.
+Then the beats followed again on the warped drums -- the bar lines, every
+beat, the tempo spread -- which say more where the follower held.
 """
 
 from __future__ import annotations
@@ -55,24 +57,32 @@ def warp_track(x: np.ndarray, parts: dict, tag: float | None,
     before = md.measure(x, parts, RATE, tag)
     if "failed" in before:
         return {"failed": before["failed"]}
-    tmap = warp.time_map(before["beats"], before["found"], before["phase"],
-                         x.shape[0], RATE, mode=mode,
-                         max_stretch=max_stretch)
+    beats, found, phase, dropped = warp.drop_off_beats(
+        before["beats"], before["found"], before["kicks"], before["period"], RATE,
+        before["phase"])
+    tmap = warp.time_map(beats, found, phase, x.shape[0], RATE,
+                         mode=mode, max_stretch=max_stretch)
     if tmap is None:
         return {"failed": "too few beats sat on a drum onset to pin"}
-    out = {"map": tmap, "before": before, "audio": warp.stretch(x, RATE, tmap, engine),
-           "before_bars": warp.bar_drift_ms(before["beats"], before["found"],
-                                            before["phase"], RATE),
-           "before_beats": warp.residual_ms(before["beats"], before["found"], RATE)}
+    out = {"map": tmap, "before": before, "off_beats": dropped,
+           "audio": warp.stretch(x, RATE, tmap, engine),
+           "before_bars": warp.bar_drift_ms(beats, found, phase, RATE),
+           "before_beats": warp.residual_ms(beats, found, RATE),
+           "before_kicks": warp.kick_drift_ms(before["kicks"], RATE, x.shape[0],
+                                              tmap.bpm, steady=False)}
     if check:
         warped_parts = {name: warp.stretch(parts[name], RATE, tmap, engine)
                         for name in ("drums", "bass")}
         after = md.measure(out["audio"], warped_parts, RATE, tmap.bpm)
         out["after"] = after
         if "failed" not in after:
-            out["after_bars"] = warp.bar_drift_ms(after["beats"], after["found"],
-                                                  after["phase"], RATE)
-            out["after_beats"] = warp.residual_ms(after["beats"], after["found"], RATE)
+            a_beats, a_found, a_phase, _ = warp.drop_off_beats(
+                after["beats"], after["found"], after["kicks"], after["period"], RATE,
+                after["phase"])
+            out["after_bars"] = warp.bar_drift_ms(a_beats, a_found, a_phase, RATE)
+            out["after_beats"] = warp.residual_ms(a_beats, a_found, RATE)
+            out["after_kicks"] = warp.kick_drift_ms(after["kicks"], RATE, tmap.length_out,
+                                                    tmap.bpm, steady=True)
     return out
 
 
@@ -86,8 +96,15 @@ def describe(r: dict, name: str) -> str:
              f"    pinned        {m.source.size} anchors of {m.anchors_offered} found"
              + (f", {m.dropped} dropped for stretching over the limit" if m.dropped else "")
              + f"; largest stretch {m.worst_stretch() * 100:.1f}%",
-             f"    length        {m.length_in / RATE:.1f} s -> {m.length_out / RATE:.1f} s",
-             f"    bar lines off one tempo   before {_ms(r['before_bars'])}"]
+             f"    length        {m.length_in / RATE:.1f} s -> {m.length_out / RATE:.1f} s"]
+    if r.get("off_beats"):
+        lines.append(f"    off-beat      {r['off_beats']} beats the follower took on the off-beat, "
+                     "not pinned")
+    lines.append(f"    kicks off one tempo       before {_ms(r['before_kicks'])}")
+    if "after_kicks" in r:
+        lines.append(f"                              after  {_ms(r['after_kicks'])}"
+                     f"   <- the check that does not lean on the beat-follower")
+    lines.append(f"    bar lines off one tempo   before {_ms(r['before_bars'])}")
     if "after_bars" in r:
         a = r["after"]
         lines += [f"                              after  {_ms(r['after_bars'])}",

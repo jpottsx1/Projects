@@ -159,6 +159,120 @@ class TestTheMap(unittest.TestCase):
         self.assertNotIn(beats[81], m.source)
 
 
+    def test_many_extras_leave_every_beat_its_neighbours(self):
+        # Disco Inferno's 12": the push was read against neighbours chosen
+        # by place in the list, not by number. After a dozen extras the two
+        # had parted by more than the window and 1119 of 1128 beats were
+        # left unpinned, the song not warped at all.
+        beats = drifting_beats()
+        extras = np.arange(10, 150, 10)
+        played = np.insert(beats, extras + 1, (beats[extras] + beats[extras + 1]) / 2)
+        m = warp.time_map(played, np.ones(played.size, bool), 0,
+                          int(beats[-1] + RATE), RATE)
+        # The extras change nothing: the same map as without them.
+        clean = warp.time_map(beats, np.ones(beats.size, bool), 0,
+                              int(beats[-1] + RATE), RATE)
+        np.testing.assert_array_equal(m.source, clean.source)
+        np.testing.assert_allclose(m.target, clean.target, atol=1e-6)
+
+
+class TestTheKick(unittest.TestCase):
+    """`drop_off_beats` and `kick_drift_ms`."""
+
+    def test_a_run_on_the_off_beat_is_not_pinned(self):
+        # Native New Yorker at 1:20: an extra half a beat after the last
+        # beat, then the follower stays on the off-beat (the open hat).
+        beats = drifting_beats()
+        kicks = beats.copy()
+        period = float(np.median(np.diff(beats)))
+        followed = beats.copy()
+        followed[60:90] = (beats[60:90] + beats[61:91]) / 2
+        followed = np.insert(followed, 60, beats[60])   # the beat before it
+        found = np.ones(followed.size, bool)
+        kept, kept_found, _, dropped = warp.drop_off_beats(followed, found, kicks, period, RATE)
+        self.assertGreaterEqual(dropped, 28)
+        number = warp.beat_numbers(kept)
+        real = np.isfinite(number)
+        # Every beat left is on a kick, numbered as that kick is.
+        self.assertTrue(np.all(np.isin(kept[real], kicks)))
+        k = np.searchsorted(kicks, kept[real])
+        self.assertTrue(np.all(np.diff(number[real]) == np.diff(k)))
+        m = warp.time_map(kept, kept_found, 0, int(beats[-1] + RATE), RATE, mode="beats")
+        i = np.searchsorted(kicks, m.source)
+        line = np.polyval(np.polyfit(i, m.target, 1), i)
+        self.assertLess(np.max(np.abs(m.target - line)) / RATE * 1000, 1.0)
+        # Left in, the run is pinned half a beat out.
+        m = warp.time_map(followed, found, 0, int(beats[-1] + RATE), RATE, mode="beats")
+        self.assertLess(np.isin(m.source, kicks).mean(), 0.9)
+
+    def test_beats_on_the_kick_are_left_alone(self):
+        beats = drifting_beats()
+        period = float(np.median(np.diff(beats)))
+        found = np.ones(beats.size, bool)
+        # Four on the floor with a syncopated kick on the "and" now and
+        # then, and a breakdown with no kick at all. And one kick missed on
+        # the beat right after a syncopated one: that beat alone has a kick
+        # half a beat off and none on it; the beats either side say it is
+        # on the beat.
+        missed = np.concatenate([np.arange(100, 120), [41]])
+        kicks = np.sort(np.concatenate([np.delete(beats, missed),
+                                        (beats[5:90:7] + beats[6:91:7]) / 2]))
+        self.assertIn((beats[40] + beats[41]) / 2, kicks)
+        kept, _, phase, dropped = warp.drop_off_beats(beats, found, kicks, period, RATE, 8)
+        self.assertEqual(dropped, 0)
+        self.assertEqual(phase, 8)
+        np.testing.assert_array_equal(kept, beats)
+        kept, _, _, dropped = warp.drop_off_beats(beats, found, np.array([]), period, RATE)
+        self.assertEqual(dropped, 0)
+
+    def test_a_good_beat_taken_out_costs_only_its_pin(self):
+        # Nine beats whose kicks fell on the "and" (four on the floor does
+        # not play them, but a fill might): the beats there, though right,
+        # are taken out. What is left is still numbered right, and the
+        # downbeat index follows the beats taken out before it.
+        beats = drifting_beats()
+        period = float(np.median(np.diff(beats)))
+        around = np.arange(46, 55)
+        kicks = np.sort(np.concatenate([np.delete(beats, around),
+                                        (beats[around] + beats[around + 1]) / 2]))
+        kept, _, phase, dropped = warp.drop_off_beats(
+            beats, np.ones(beats.size, bool), kicks, period, RATE, 60)
+        self.assertGreater(dropped, 4)
+        self.assertTrue(np.all(np.isin(kept, beats)))
+        number = warp.beat_numbers(kept)
+        np.testing.assert_array_equal(number, np.searchsorted(beats, kept))
+        self.assertEqual(kept[phase], beats[60])
+
+    def test_a_beat_half_a_beat_off_after_a_skip_is_not_numbered(self):
+        # A beat the follower skipped, then an off-beat hit: 1.5 beats on.
+        # Rounded, it is beat 1 or 2 -- and every beat after it with it.
+        beats = drifting_beats()
+        # The beat after it skipped too, so nothing near corrects it.
+        followed = np.concatenate([beats[:49], [(beats[49] + beats[50]) / 2], beats[51:]])
+        number = warp.beat_numbers(followed)
+        self.assertTrue(np.isnan(number[49]))
+        np.testing.assert_array_equal(number[:49], np.arange(49))
+        np.testing.assert_array_equal(number[50:], np.arange(51, beats.size))
+
+    def test_kick_drift_reads_a_drummer_and_a_steady_copy(self):
+        beats = drifting_beats()          # 4% faster by the end
+        n = int(beats[-1] + RATE)
+        steady = beats[0] + np.arange(beats.size) * float(np.mean(np.diff(beats)))
+        # The drifting kicks: tens of ms off any one tempo.
+        bpm = 60.0 * RATE / float(np.mean(np.diff(beats)))
+        drifting = warp.kick_drift_ms(beats, RATE, n, bpm, steady=False)
+        self.assertGreater(drifting["median"], 20.0)
+        # A steady copy, read at its own tempo: nothing.
+        flat = warp.kick_drift_ms(steady, RATE, n, bpm, steady=True)
+        self.assertLess(flat["median"], 0.5)
+        # Steady, but not at the tempo it should be: read as steady=True,
+        # it is off; as steady=False (the original), the straight line
+        # through it takes the wrong average tempo out.
+        slow = 60.0 * RATE / (float(np.mean(np.diff(beats))) * 1.01)
+        self.assertGreater(warp.kick_drift_ms(steady, RATE, n, slow, steady=True)["median"], 20.0)
+        self.assertLess(warp.kick_drift_ms(steady, RATE, n, slow, steady=False)["median"], 0.5)
+
+
 class TestTheStretch(unittest.TestCase):
     """Both engines: Signalsmith (what can ship) and Rubber Band (the
     reference it was measured against)."""
@@ -272,6 +386,14 @@ class TestADriftingDrummerWarped(unittest.TestCase):
         # none left where the drummer put it.
         self.assertEqual(self.beats["map"].dropped, 0)
         self.assertLess(self.beats["after_beats"]["max"], 10.0)
+
+    def test_the_kicks_are_steady_after(self):
+        # The check that does not lean on the follower: the kicks on the
+        # warped drums against one steady tempo.
+        for r in (self.feel, self.beats):
+            before, after = r["before_kicks"], r["after_kicks"]
+            self.assertGreater(before["median"], 20.0)
+            self.assertLess(after["median"], 8.0)
 
     def test_the_length_and_level_are_kept(self):
         m, y = self.feel["map"], self.feel["audio"]

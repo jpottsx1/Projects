@@ -97,6 +97,19 @@ MODES = ("feel", "beats", "bars")
 # later beat in that stretch one beat late on the grid, and the stretch came
 # out 4% slow. Beats are numbered by time, not counted (`beat_numbers`).
 EXTRA_BEAT = 0.75
+# And a "beat" that sits within HALF_OFF of half way between two beats after
+# the last one kept, up to HALF_OFF_WITHIN beats after it, is not one either.
+# Further on than that, a drummer's drift (4% over 4 beats is 0.16 of a
+# beat) could put a real beat there.
+HALF_OFF = 0.2
+HALF_OFF_WITHIN = 4.0
+# `drop_off_beats`: a kick within KICK_NEAR_S of a place is on it; a beat is
+# judged on the off-beat by the SLIP_BEATS either side of it too (one
+# syncopated kick does not take a beat out; a run on the off-beat does).
+KICK_NEAR_S = 0.04
+SLIP_BEATS = 4
+# `kick_drift_ms`: the window the kicks are read over.
+KICK_WINDOW_S = 8.0
 
 
 @dataclass
@@ -128,7 +141,9 @@ def beat_numbers(beats: np.ndarray) -> np.ndarray:
     not from counting: a gap of n beats adds n (a beat the follower skipped
     still has a number). Of two "beats" less than EXTRA_BEAT of a beat apart,
     one is an extra (an off-beat hit) and gets NaN: the one further from a
-    whole number of beats after the beat before them."""
+    whole number of beats after the beat before them. A "beat" half a beat
+    off the last one kept (HALF_OFF, within HALF_OFF_WITHIN beats) gets NaN
+    too."""
     out = np.full(beats.size, np.nan)
     if beats.size == 0:
         return out
@@ -143,6 +158,11 @@ def beat_numbers(beats: np.ndarray) -> np.ndarray:
     before = None                # index of the one kept before it
     for k in range(1, beats.size):
         gap = (beats[k] - beats[last]) / period
+        if EXTRA_BEAT <= gap <= HALF_OFF_WITHIN and abs(gap - np.floor(gap) - 0.5) < HALF_OFF:
+            # Half a beat off the last beat kept, a few beats on: not a beat
+            # (an off-beat hit after a skipped beat). Numbered, it would be
+            # rounded to one side or the other and every beat after it with it.
+            continue
         if gap >= EXTRA_BEAT:
             out[k] = out[last] + max(1, int(round(gap)))
             before, last = last, k
@@ -165,14 +185,114 @@ def push(beats: np.ndarray, found: np.ndarray, rate: int,
     `index` is each beat's number (`beat_numbers`), default its position."""
     index = np.arange(beats.size, dtype=np.float64) if index is None else index
     out = np.full(beats.size, np.nan)
+    # Neighbours by NUMBER, not by place in the list: once a song has an
+    # extra or a skipped beat the two part, and by place the window slid
+    # off the beat it was for (Disco Inferno's 12" kept 9 anchors of 1128).
     for i in np.nonzero(found)[0]:
-        pick = (np.abs(index - i) <= FEEL_BEATS) & found & (index != i)
+        pick = (np.abs(index - index[i]) <= FEEL_BEATS) & found & (np.arange(beats.size) != i)
         if pick.sum() >= 4:
             slope, icpt = np.polyfit(index[pick], beats[pick], 1)
-            off = beats[i] - (slope * i + icpt)
+            off = beats[i] - (slope * index[i] + icpt)
             if abs(off) <= MAX_PUSH_S * rate:
                 out[i] = off
     return out
+
+
+def _near(onsets: np.ndarray, at: np.ndarray, within: float) -> np.ndarray:
+    """Whether an onset (sorted) lies within `within` samples of each `at`."""
+    if onsets.size == 0:
+        return np.zeros(np.shape(at), bool)
+    j = np.clip(np.searchsorted(onsets, at), 1, max(onsets.size - 1, 1))
+    d = np.minimum(np.abs(onsets[j] - at), np.abs(onsets[j - 1] - at))
+    return d < within
+
+
+def drop_off_beats(beats: np.ndarray, found: np.ndarray, kicks: np.ndarray,
+                   period: float, rate: int, phase: int = 0
+                   ) -> tuple[np.ndarray, np.ndarray, int, int]:
+    """Beats the follower followed on the OFF-beat, taken out.
+
+    Disco's open hi-hat is on every "and", as strong as the beat on the drum
+    part, and the follower can slide onto it for a while: Native New Yorker
+    at 1:20, where an extra beat half a beat after the last one starts a run
+    on the off-beat -- every beat in it numbered as a beat and pinned half a
+    beat out. The kick says which is the beat: four on the floor, on it.
+    A beat is on the off-beat where, over SLIP_BEATS either side, more of
+    them have a kick half a beat away than on them (and at least two do).
+
+    Taken out, not moved onto the kick. Moving was tried first: one beat in
+    a run left unmoved, or one moved onto a syncopated kick, sits half a beat
+    from its neighbours, and `beat_numbers` cannot tell 1.5 beats from 1 or
+    2 -- every beat after it is numbered wrong (Bad Luck's warped copy, 4
+    beats moved: bar lines from 8 ms off one tempo to 98; MFSB, by its
+    kicks, from 5 ms to 110). Taken out, the beats either side of a run are
+    both on the beat, a whole number of beats apart, and the run rides
+    between them. A good beat taken out costs one pin, nothing more.
+    Returns (beats, found, phase, dropped): `phase` is the downbeat's index
+    in what is left. Without kicks (a breakdown), nothing is taken out."""
+    beats = np.asarray(beats, dtype=np.float64)
+    found = np.asarray(found, dtype=bool)
+    kicks = np.sort(np.asarray(kicks, dtype=np.float64))
+    if kicks.size == 0 or beats.size == 0:
+        return beats, found, phase, 0
+    tol = KICK_NEAR_S * rate
+    half = period / 2
+    on = _near(kicks, beats, tol).astype(int)
+    off = (_near(kicks, beats - half, tol) | _near(kicks, beats + half, tol)).astype(int)
+    window = np.ones(2 * SLIP_BEATS + 1)
+    n_on = np.convolve(on, window, "same")
+    n_off = np.convolve(off, window, "same")
+    keep = ~((n_off > n_on) & (n_off >= 2))
+    kept = np.nonzero(keep)[0]
+    if kept.size == 0:
+        return beats, found, phase, 0
+    # The downbeat's index among what is left: itself, or the beat kept
+    # nearest it, a whole number of beats on (`bar_drift_ms` numbers bars
+    # from it by time).
+    new_phase = int(np.argmin(np.abs(beats[kept] - beats[min(phase, beats.size - 1)])))
+    return beats[keep], found[keep], new_phase, int((~keep).sum())
+
+
+def kick_drift_ms(kicks: np.ndarray, rate: int, length: int, bpm: float,
+                  steady: bool) -> dict:
+    """How far the KICKS sit off one steady tempo, in ms: per KICK_WINDOW_S
+    window, where its kicks fall on a grid at `bpm` (their circular mean,
+    folded at one beat; a window with fewer than 6 kicks, or kicks that do
+    not agree on one place, is not judged), unwrapped along the song.
+    `steady`: the copy should be at `bpm` already, so the windows are read
+    against their median; otherwise (the original) against the straight
+    line through them, so a drummer whose average tempo is not `bpm` is
+    judged on the drift alone.
+
+    The check on a warp that does not lean on the beat-follower: the
+    follower run again on the warped drums can lose them as it did on the
+    original (Turn the Beat Around read 86 ms after; by its kicks, 5 ms)."""
+    kicks = np.asarray(kicks, dtype=np.float64)
+    period = 60.0 * rate / bpm
+    step = KICK_WINDOW_S * rate
+    at, place = [], []
+    for a in np.arange(0.0, float(length), step):
+        k = kicks[(kicks >= a) & (kicks < a + step)]
+        if k.size < 6:
+            continue
+        z = np.exp(2j * np.pi * k / period).mean()
+        if abs(z) < 0.5:
+            continue
+        # Where its kicks are, not where the window starts: a window the
+        # song ends in is short, and its place is read where its kicks are.
+        at.append(float(k.mean()))
+        place.append(np.angle(z))
+    if len(place) < 4:
+        return {"median": None, "p90": None, "max": None, "windows": len(place)}
+    at = np.array(at)
+    place = np.unwrap(np.array(place)) * period / (2 * np.pi)
+    if steady:
+        off = place - np.median(place)
+    else:
+        off = place - np.polyval(np.polyfit(at, place, 1), at)
+    off = np.abs(off) / rate * 1000
+    return {"median": float(np.median(off)), "p90": float(np.percentile(off, 90)),
+            "max": float(off.max()), "windows": len(place)}
 
 
 def time_map(beats: np.ndarray, found: np.ndarray, phase: int, length: int,

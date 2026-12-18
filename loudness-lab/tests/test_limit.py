@@ -166,6 +166,21 @@ class TestThroughTheCommand(unittest.TestCase):
         self.assertGreater(track["limit_db"], 2.0)
         self.assertLess(abs(reached - self.target), 0.15)
 
+    def test_a_cap_that_leaves_it_short_is_raised_to_land_it(self):
+        """"Get Up and Boogie" (2026-12-18): de-clipped, sub +8 and punch
+        +3, it needed 8.7 dB off its peaks, got the profile's 6, and ended
+        1.8 LU short. A track the cap stops short is levelled again with
+        limit.RESCUE_DB allowed. Here a 1 dB cap stands in for the 6."""
+        track, reached = self._run("1")
+        self.assertLess(abs(reached - self.target), 0.15)
+        self.assertGreater(track["limit_db"], 1.5)
+        self.assertLessEqual(track["limit_db"], limit.RESCUE_DB + 0.15)
+        self.assertEqual(self.manifest["limit_rescued_from_db"], 1.0)
+
+    def test_a_cap_that_is_enough_is_not_raised(self):
+        track, reached = self._run("6")
+        self.assertIsNone(self.manifest["limit_rescued_from_db"])
+
     def test_without_it_the_ceiling_wins(self):
         track, reached = self._run("0")
         self.assertIsNone(track["limit_db"])

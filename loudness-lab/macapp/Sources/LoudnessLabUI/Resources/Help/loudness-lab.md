@@ -724,7 +724,7 @@ On older masters the ceiling, not the target, decides the level: their peaks sta
 
 Platinum Notes does this. Given three of those tracks it turned each to -11.5 and took 1.5-3.3 dB off the peaks, with no EQ and the loudness range within 0.4 LU -- and let the peaks finish over 0 dBTP. Here the ceiling still holds, so the same tracks take about 1 dB more.
 
-Only the peaks move: the gain dips for the few milliseconds around a hit too tall for the ceiling and comes back over 20 ms. The cost is the top of the loudest hits, which is why there is a cap. A track that would need more than this is turned up only as far as this allows, and ends short by the rest. Peaks de-clipping put back are taken down like any others, so a few of them don't hold the whole track under the target.
+Only the peaks move: the gain dips for the few milliseconds around a hit too tall for the ceiling and comes back over 20 ms. The cost is the top of the loudest hits, which is why there is a cap. A track that would need more than this is levelled again allowing 9 dB, so one whose de-clipping, punch and sub raised its peaks still lands; only a track needing more than 9 dB ends short, by the rest. Peaks de-clipping put back are taken down like any others, so a few of them don't hold the whole track under the target.
 
 ## The run
 

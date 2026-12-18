@@ -51,6 +51,15 @@ MARGIN_DB = 0.1
 # Close enough to the target to stop turning up and limiting again.
 TOLERANCE_LU = 0.05
 ATTEMPTS = 4
+# The cap a track gets when the profile's own leaves it short of the target.
+# The profile's cap (6 dB by default) is enough for almost everything:
+# a batch of six disco tracks with sub +8 and punch +3 (2026-12-18) landed
+# five within 0.04 LU on 2.5-5.4 dB. The sixth, Silver Convention's "Get
+# Up and Boogie" -- a loud clipped master de-clipped, punched and given a
+# 32 Hz sub, crest 18.8 dB going in -- needed 8.69 dB and ended 1.8 LU
+# short at 6. Rather than raise everyone's cap for the few that need it,
+# a track the cap stops short is levelled again with this one.
+RESCUE_DB = 9.0
 
 
 def peaks_per_sample(x: np.ndarray) -> np.ndarray:

@@ -146,6 +146,9 @@ def _level_to_target(audio, job: dict, measured: dict):
     the peaks instead (limit.py). Peaks de-clipping has just put back
     included: left alone, two medleys ended 3-4 dB short of the target for
     a few restored hits (Jeff, 2026-12-06).
+
+    Where `peak_limit` leaves the track short, it is levelled again with
+    limit.RESCUE_DB (9 dB) allowed, and the report says what the cap was.
     """
     value = measured.get(job["estimator"])
     if value is None:
@@ -158,6 +161,17 @@ def _level_to_target(audio, job: dict, measured: dict):
         done = limit.level(audio, decode.TARGET_RATE, value, job["target"],
                            job["estimator"], job["peak_ceiling"], job["peak_limit"],
                            peak_dbtp=max(known) if len(known) == 2 else None)
+        if done is not None and done[2]["short_of_target"] \
+                and job["peak_limit"] < limit.RESCUE_DB:
+            # The cap stopped it short: try again allowing RESCUE_DB, so a
+            # track whose processing raised its peaks still lands. Kept
+            # only if it turns the track up further, which it should.
+            again = limit.level(audio, decode.TARGET_RATE, value, job["target"],
+                                job["estimator"], job["peak_ceiling"],
+                                limit.RESCUE_DB)
+            if again is not None and again[1] > done[1]:
+                done = (again[0], again[1],
+                        {**again[2], "rescued_from_db": float(job["peak_limit"])})
         if done is not None:
             limited, gain_db, report = done
             return limited, gain_db, report["true_peak_dbtp"], report
@@ -653,6 +667,9 @@ def _one(job: dict) -> dict:
             "clip_lift_db": round(float((clip or {}).get("lift_db", 0.0)), 3),
             # dB the limiter took off the tallest peak, 0 where it did not run.
             "limit_db": round(float((limited or {}).get("reduction_db", 0.0)), 3),
+            # The profile's cap where the limiter went past it to land the
+            # track (limit.RESCUE_DB), None where the profile's cap held.
+            "limit_rescued_from_db": (limited or {}).get("rescued_from_db"),
             # The level going into the levelling and coming out, on the
             # estimator levelled on, and the gain between: a level-only
             # run showed nothing else, and its tracks read "unchanged".

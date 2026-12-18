@@ -696,8 +696,8 @@ extension ResultsPanel {
             if let short = row.shortOfTarget, let target = row.levelTarget {
                 Text(text)
                     .foregroundStyle(.orange)
-                    .help(String(format: "%.1f dB short of %.1f: the peaks would have needed more than "
-                                 + "the peak limit allows taken off them to go further.", short, target))
+                    .help(String(format: "%.1f dB short of %.1f: the peaks would have needed more taken off "
+                                 + "them than the peak limit, raised to 9 dB where it is lower.", short, target))
             } else {
                 Text(text).help(String(format: "Levelled to %.1f %@", row.levelTarget ?? after, scale))
             }

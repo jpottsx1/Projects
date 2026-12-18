@@ -771,8 +771,10 @@ enum Help {
         Only the peaks move: the gain dips for the few milliseconds around \
         a hit too tall for the ceiling and comes back over 20 ms. The cost \
         is the top of the loudest hits, which is why there is a cap. A track \
-        that would need more than this is turned up only as far as this \
-        allows, and ends short by the rest. Peaks de-clipping put back \
+        that would need more than this is levelled again allowing 9 dB, so \
+        one whose de-clipping, punch and sub raised its peaks still lands; \
+        only a track needing more than 9 dB ends short, by the rest. Peaks \
+        de-clipping put back \
         are taken down like any others, so a few of them don't hold the whole \
         track under the target.
         """)

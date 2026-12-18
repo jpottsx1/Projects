@@ -373,6 +373,39 @@ enum Help {
         removes a saved one; the built-in profiles cannot be deleted.
         """)
 
+    // MARK: - Steady tempo
+
+    static let steady = HelpEntry(
+        title: "Steady the tempo",
+        summary: "Warps a live drummer who drifts onto one steady tempo, first, keeping the feel.",
+        detail: """
+        A drummer in 1977 played to no click. Disco Inferno's kicks wander \
+        250 ms from one steady tempo over its length; twelve disco records \
+        measured for this project wandered 30 to 250 ms. Beatmatched against \
+        a record from a machine, that drift is the mix sliding apart.
+
+        This finds the beats on the drum track, draws one steady tempo \
+        through them -- the drummer's own average, so the length barely \
+        changes -- and stretches the music onto it. Each beat keeps its own \
+        push or lag against that tempo, so the groove is still the \
+        drummer's; what goes is the slow drift. The kicks then sit within \
+        about 5 to 10 ms of one tempo.
+
+        Each track is measured first. A drum machine, a sequencer or a \
+        tight drummer -- under 15 ms off one tempo -- is left exactly as it \
+        is. And a warp is kept only where it held: the warped kicks are \
+        measured again, and unless they sit under 15 ms off and at most \
+        half as far as before, the track goes on unwarped and Results says \
+        why.
+
+        It runs first, before every other option, so the kicks the sub \
+        follows and the levels measured are the steady track's. In an MP3, \
+        cue points move with the music and the beatgrid becomes one steady \
+        grid at the new tempo; the tempo tag is updated. Needs the drum \
+        track (Demucs), separated once and kept. On in the 1970s disco \
+        profile.
+        """)
+
     // MARK: - De-clipping
 
     static let declip = HelpEntry(
@@ -953,6 +986,7 @@ enum Help {
     static let sections: [HelpSection] = [
         HelpSection("Choosing music", [folders, queue, survey]),
         HelpSection("Policy", [profile]),
+        HelpSection("Steady tempo", [steady]),
         HelpSection("Clipped peaks", [declip, declipMax]),
         HelpSection("Sub bass", [amount, auto, reference, references, maxAmount, subOffset,
                                  minActivity,

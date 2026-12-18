@@ -175,6 +175,30 @@ class TestTheMap(unittest.TestCase):
         np.testing.assert_array_equal(m.source, clean.source)
         np.testing.assert_allclose(m.target, clean.target, atol=1e-6)
 
+    def test_the_grid_starts_where_the_first_beat_was_played_less_its_push(self):
+        # The steady line starts on the drummer's trend, so the first beat,
+        # like the rest, lands on the line plus its own push -- where it was
+        # played, not moved by its push a second time -- and `grid_start`
+        # is that line's first beat, where a beatgrid tag starts.
+        rng = np.random.default_rng(3)
+        trend = drifting_beats()
+        push = rng.choice([-1, 1], trend.size) * rng.uniform(5, 20, trend.size) / 1000 * RATE
+        beats = trend + push
+        m = warp.time_map(beats, np.ones(beats.size, bool), 0, int(beats[-1] + RATE), RATE)
+        self.assertEqual(m.source.size, beats.size)
+        self.assertAlmostEqual(m.target[0], m.source[0], delta=1.0)
+        self.assertNotAlmostEqual(m.grid_start, m.target[0], delta=1.0)
+        # Each beat sits off the line by its own push. Measured: 2.3 ms
+        # median, 6.4 at the 95th percentile; the worst, 21 ms, is beat 0,
+        # whose push is read from neighbours on one side only.
+        period = 60.0 * RATE / m.bpm
+        off = m.target - m.grid_start
+        off = off - period * np.round(off / period)
+        err = np.abs(off - push) / RATE * 1000
+        self.assertLess(float(np.median(err)), 4.0)
+        self.assertLess(float(np.percentile(err, 95)), 10.0)
+
+
 
 class TestTheKick(unittest.TestCase):
     """`drop_off_beats` and `kick_drift_ms`."""

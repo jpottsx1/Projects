@@ -551,6 +551,7 @@ final class Engine: ObservableObject {
         for folder in profile.references where !folder.isEmpty {
             arguments += ["--reference-folder", folder]
         }
+        if profile.steady { arguments += ["--steady"] }
         if profile.declip { arguments += ["--declip"] }
         if profile.stemKicks { arguments += ["--stem-kicks"] }
         if profile.stemKicks && profile.bassSub { arguments += ["--bass-sub"] }

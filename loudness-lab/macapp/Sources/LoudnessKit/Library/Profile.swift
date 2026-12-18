@@ -65,6 +65,10 @@ public struct Profile: Codable, Equatable, Sendable {
     // With stemKicks: part of the sub follows the bassline, a tone an
     // octave under the bass notes.
     public var bassSub: Bool = false
+    // Steady the tempo first: a live drummer who drifts is warped onto one
+    // steady tempo, keeping the feel, before every other stage. Each track
+    // is measured; a steady one is left alone. Needs Demucs.
+    public var steady: Bool = false
 
     public init() {}
 
@@ -92,6 +96,7 @@ public struct Profile: Codable, Equatable, Sendable {
         case airFixed = "air_fixed"
         case airStems = "air_stems"
         case bassSub = "bass_sub"
+        case steady
     }
 
     /// Tolerant of a key that is not there, which the synthesised decoder
@@ -146,6 +151,8 @@ public struct Profile: Codable, Equatable, Sendable {
             ?? fallback.airStems
         bassSub = try values.decodeIfPresent(Bool.self, forKey: .bassSub)
             ?? fallback.bassSub
+        steady = try values.decodeIfPresent(Bool.self, forKey: .steady)
+            ?? fallback.steady
     }
 
     public static let estimators = ["lufs_i", "s_p50", "s_p90", "s_p95", "s_max"]
@@ -195,6 +202,9 @@ public struct Profile: Codable, Equatable, Sendable {
         // A ceiling, sized per track: seventies tracks sat 1-4.8 dB above
         // a disco reference in 200-400 Hz (see profiles.py).
         disco.mud = 5
+        // On: live drummers, and how far they drift is the reason. Each
+        // track is measured; a steady one is left alone (see profiles.py).
+        disco.steady = true
 
         // Measured the same way, on a library this project did not come
         // from: five discs of "100 Hits - The New Romantics (2011)", 100

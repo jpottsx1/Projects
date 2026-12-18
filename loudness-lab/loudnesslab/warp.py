@@ -121,6 +121,10 @@ class TimeMap:
     bpm: float                # the steady tempo
     anchors_offered: int      # found anchors before any were dropped
     dropped: int              # dropped for stretching more than allowed
+    # Where the steady grid's beat at the first anchor is in the output,
+    # samples: target[0] less that beat's own push (feel mode). The grid a
+    # beatgrid tag is written on starts here, not at target[0].
+    grid_start: float | None = None
 
     def __call__(self, at: np.ndarray) -> np.ndarray:
         """Where positions in the original land in the output."""
@@ -333,8 +337,16 @@ def time_map(beats: np.ndarray, found: np.ndarray, phase: int, length: int,
     # tempo.
     period, _ = np.polyfit(number[idx], beats[idx], 1)
 
+    # The line starts where the drummer's trend puts the first anchor -- its
+    # played time less its own push -- so that beat, like every other, lands
+    # on the line plus its own push: where it was played. Started from its
+    # played time, the first anchor was moved by its push a second time.
+    # A beatgrid tag is written on this line (`grid_start`), not at
+    # target[0], which carries the first beat's push (2026-12-17).
+    start = beats[idx[0]] - offset[idx[0]]
+
     def grid(i: np.ndarray) -> np.ndarray:
-        return beats[idx[0]] + period * (number[i] - number[idx[0]]) + offset[i]
+        return start + period * (number[i] - number[idx[0]]) + offset[i]
 
     # Drop anchors whose segment to the last kept one stretches too far.
     # Kept greedily from the start; a dropped anchor's segment merges into
@@ -354,7 +366,8 @@ def time_map(beats: np.ndarray, found: np.ndarray, phase: int, length: int,
     length_out = int(round(target[-1] + tail))
     return TimeMap(source=source, target=target, length_in=int(length),
                    length_out=length_out, bpm=60.0 * rate / period,
-                   anchors_offered=offered, dropped=offered - int(idx.size))
+                   anchors_offered=offered, dropped=offered - int(idx.size),
+                   grid_start=float(start))
 
 
 ENGINES = ("signalsmith", "rubberband")

@@ -505,3 +505,46 @@ def load_extra(cache_dir: Path, x: np.ndarray,
         if not all(n in stored.files for n in names):
             return None
         return {n: stored[n] for n in names}
+
+
+# What each kept array is sampled at, for `retime_entry`.
+_KEPT_RATES = {"drums": KICK_SOURCE_RATE, "guide_drums": GUIDE_RATE,
+               "guide_tonal": GUIDE_RATE, "report_drums": REPORT_DRUMS_RATE,
+               "report_bass": REPORT_BASS_RATE}
+
+
+def retime_entry(cache_dir: Path, x: np.ndarray, y: np.ndarray,
+                 back: "Callable[[np.ndarray], np.ndarray]") -> bool:
+    """File what was kept for `x` under `y` too, `y` being `x` warped onto a
+    steady tempo (`steady.py`): every kept part moved onto y's timeline, so
+    the stages after the warp find their drum part without separating the
+    song again. `back` takes times in y (s) to times in x. Each part is read
+    at the place in x its moment came from (linear interpolation at the
+    part's own rate: the kick finder reads a drum part at 2 kHz, the air
+    guide an envelope at 100 Hz -- a few percent of varispeed is nothing to
+    either). What is kept at a rate this does not know is left out, and the
+    tool that wants it separates. False if nothing was kept for `x`."""
+    path = _cache_path(cache_dir, audio_key(x))
+    if not path.exists():
+        return False
+    with np.load(path) as stored:
+        kept = {k: stored[k] for k in stored.files}
+    out = {}
+    seconds = y.shape[0] / float(kept.get("rate", 48000))
+    for name, rate in _KEPT_RATES.items():
+        if name not in kept:
+            continue
+        part = kept[name]
+        n = int(round(seconds * rate))
+        src = back(np.arange(n) / rate) * rate
+        moved = np.interp(src, np.arange(part.shape[0]), part.astype(np.float64))
+        out[name] = moved.astype(part.dtype)
+    if "drums" not in out:
+        return False
+    target = _cache_path(cache_dir, audio_key(y))
+    target.parent.mkdir(parents=True, exist_ok=True)
+    partial = target.with_name(target.stem + ".partial.npz")
+    np.savez_compressed(partial, **out, length=np.int64(y.shape[0]),
+                        rate=kept.get("rate", np.int64(48000)))
+    partial.replace(target)
+    return True

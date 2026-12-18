@@ -273,8 +273,13 @@ loudnesslab/     the Python: bs1770, spectrum, subbass, declip, expand,
                  stems (Demucs: a drum stem for kicks, a guide for air),
                  machine (drum machine? the kick's own sound; measured only),
                  bassline (a sub tone under the bass notes),
-                 warp (a drummer's drift stretched out: Rubber Band, a
-                 time map from the beats found on the drum part)
+                 warp (a drummer's drift stretched out: Signalsmith
+                 Stretch by default, Rubber Band as the reference; a time
+                 map from the beats found on the drum part)
+                 steady (`subbass --steady`: the warp as the first stage of
+                 a run, on tracks whose measured drift calls for it)
+                 retime (a warped MP3's cues moved and its grids made
+                 steady: Mixed In Key and Serato frames)
                  intro (intro edits: a cold-start track given an intro
                  made from its own instrumental; Session = `intro --serve`)
                  stemmix (the Stem Mix sheet's layers: four stems, the sub
@@ -1862,7 +1867,7 @@ help centre says nothing of doing it per stem). Built as a test:
 `loudnesslab/warp.py`, `tools/warp_beats.py`, and `Warp to Steady
 Tempo.command` from Finder (songs, then "Keep the feel" or "Every beat
 straight"; FLAC copies in `~/Music/LoudnessLab/Warped`, report in
-`scans/warp-*.txt`). Nothing in the app yet.
+`scans/warp-*.txt`). In the app since: "Steady the tempo", below.
 
 - **The beats** are `measure_drift.measure`'s, unchanged. **The grid** is
   the line through the found beats (the song keeps its length and average
@@ -2020,6 +2025,54 @@ Clicks every half second through a 10% stretch land within 0.5 ms of the
 map with Signalsmith, 1.5 ms with Rubber Band. Both engines pass every test
 in `tests/test_warp.py` (the drummer class runs once per engine). Feeding
 the input with no latency term, or at one fixed ratio, each turned them red.
+
+### In the app: "Steady the tempo", the first stage of a run (2026-12-17)
+
+Jeff: the warp happens before any other option, especially for disco. His
+choices: **which tracks** -- by measured drift, one switch; **how** -- keep
+the feel; **cues and grids** -- moved with the audio, one steady grid.
+
+- `loudnesslab/steady.py`, `subbass --steady`, the switch at the top of the
+  processing panel, on in the `disco-70s` profile (both sides: profiles.py
+  and Profile.swift). `render._one` runs it right after decoding, so every
+  stage works on the steady track and both sides of an A/B pair are cut
+  from it ("A original steadied"): one decode, one timeline, nothing for
+  the player to map. Warped against unwarped can't be lined up sample for
+  sample; that comparison stays in `warp_beats.py`'s back-to-back file.
+- The run's separation step separates a track wanting it (the drum and
+  bass parts, `report=True`). The warp reads them from the cache and files
+  a copy moved onto the warped timeline under the warped audio's key
+  (`stems.retime_entry`), so the kick finder after it separates nothing.
+- Warped only at `STEADY_MIN_MS` = 15 ms or more off one tempo (kicks,
+  `warp.kick_drift_ms`); kept only under `KEPT_MAX_MS` = 15 ms and at
+  most half as far off as before -- otherwise the track goes on unwarped
+  and Results' Tempo column says why. I Feel Love read 7 ms: left alone.
+- Tags (`loudnesslab/retime.py`, MP3 to MP3 only): Mixed In Key's
+  CuePoints moved and BeatGrid made steady; Serato Markers2 cues and loops
+  moved, flips dropped; Serato BeatGrid one marker at the new tempo;
+  Autotags and TBPM the new tempo; Serato Markers_ and Offsets_ dropped
+  (stale, unreadable to move). Frame header bytes kept; a frame that
+  can't be read is dropped rather than left pointing at the original's
+  moments; an unsynchronised or compressed tag is not rewritten and the
+  file is written again without markers. `tests/test_retime.py`, 14.
+- **The grid starts at the line, not at the first beat.** `TimeMap.grid_start`.
+  The first version wrote the beatgrid from `target[0]`, which carries
+  the first beat's own push: on the test drummer every cue sat 40 ms off.
+  The steady line in `time_map` now starts on the trend too (first anchor
+  less its push), so the first beat stays where it was played instead of
+  being moved by its push a second time.
+- Real copies (Disco Inferno, Good Times, I Feel Love; pairs with de-clip):
+  kicks off one tempo 248 -> 6 and 54 -> 7 ms, both sides of each pair
+  steady and aligned to the sample; the cues moved faithfully -- several
+  sit 70-260 ms off the grid, and sat the same distance off the beat in
+  the originals (Mixed In Key put them between beats).
+- `tests/test_steady.py`, 8, on the drift tool's synthetic drummer with
+  its true stems: the stage, the cache copy, and the whole command on an
+  MP3 with Mixed In Key frames. Every piece broken on purpose turns one red.
+- Not yet: a stem mix (`--stem-mix`) is prepared from the original and is
+  not steadied; Intro/Outro edits on a steadied B start from the warped
+  audio, but the intro tab's own runs from an original do not warp.
+  Serato `Offsets_` is stale in the ordinary carry path too (not warped).
 
 ## Open
 

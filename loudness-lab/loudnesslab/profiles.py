@@ -91,6 +91,10 @@ FIELDS = {
     # octave under the bass notes -- in proportion to how much of the low
     # end the bass carries (bassline.py).
     "bass_sub": False,
+    # Steady the tempo first (steady.py): a live drummer who drifts is
+    # warped onto one steady tempo, keeping the feel, before every other
+    # stage. Measured per track: a steady one is left alone. Needs Demucs.
+    "steady": False,
 }
 
 BUILT_IN = {
@@ -146,6 +150,10 @@ BUILT_IN = {
         # disco reference (2026-09-28): 16 over by more than 1 dB, 3 the
         # median, 4.8 at most -- 5 bounds that, as 8 bounds the sub.
         "mud": 5.0,
+        # On: live drummers, and how far they drift is the reason (Jeff,
+        # 2026-12-17). Twelve disco records measured 30 to 250 ms off one
+        # tempo; each track is measured, and a steady one is left alone.
+        "steady": True,
     },
     # Measured, like the disco one, and on a library this project did not
     # come from: five discs of "100 Hits - The New Romantics (2011)", 100

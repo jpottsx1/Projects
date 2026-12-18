@@ -21,6 +21,7 @@ from pathlib import Path
 import numpy as np
 
 from . import (air, bassline, body, bs1770, declip, decode, expand, limit, mud,
+               retime, steady,
                spectrum, stemmix, stems, subbass, write)
 
 
@@ -363,6 +364,24 @@ def _sub_and_air(job: dict, audio: np.ndarray, original: np.ndarray,
     return after, info, aired
 
 
+def _retime(path: Path, source: Path, tmap, steadied: dict | None, fmt: str,
+            job: dict, audio, rate: int, out_rate: int, measured: dict | None) -> None:
+    """A warped track's cues and grids moved onto its new timeline
+    (retime.py), where the writer carried them (MP3 to MP3). A tag that
+    cannot be rewritten safely is not left pointing at the original's
+    moments: the file is written again without the markers."""
+    if tmap is None or fmt != "mp3" or source.suffix.lower() != ".mp3":
+        return
+    done = retime.retime_tag(path, steady.mover(tmap), steadied["bpm"],
+                             steadied["first_beat_s"], tmap.length_out / decode.TARGET_RATE)
+    if "untouched" in done:
+        write.write(path.with_suffix(""), audio, rate, source, fmt,
+                    keep_markers=False, out_rate=out_rate,
+                    lufs=(measured or {}).get("lufs_i"), p95=(measured or {}).get("s_p95"))
+        done = {"markers": f"dropped: {done['untouched']}"}
+    steadied["tags"] = done
+
+
 def _one(job: dict) -> dict:
     source = Path(job["path"])
     base = {"path": job["path"], "name": job["name"], "folder": job["folder"]}
@@ -401,6 +420,19 @@ def _one(job: dict) -> dict:
         native_rate = probed.get("source_rate") or decode.TARGET_RATE
         audio = original = decode.decode(source, source_channels=channels)
         stem_mix = job.get("stem_mix")
+        # Steady the tempo FIRST (steady.py): every stage after it -- the
+        # kicks the sub follows, the levelling, the A side of a pair --
+        # works on the warped track, so what is heard and written is steady.
+        # A stem mix was prepared from the original and is left as it was.
+        tmap, steadied = None, None
+        if job.get("steady") and stem_mix is None:
+            st = steady.apply(original, Path(job["stem_cache"]), job.get("bpm"))
+            steadied = {k: v for k, v in st.items() if k not in ("audio", "map")}
+            if st["warped"]:
+                audio = original = st["audio"]
+                tmap = st["map"]
+                # The stages after it read the new tempo, not the tag's.
+                job = {**job, "bpm": st["bpm"]}
         if stem_mix is not None:
             # A stem mix chosen by ear (stemmix.py): the stages before the
             # sub ran when it was prepared, and the sub and air are its
@@ -467,7 +499,8 @@ def _one(job: dict) -> dict:
                 after, job, processed)
             peak = final
             out_audio, out_audio_rate = after, decode.TARGET_RATE
-            if untouched and limited is None and native_rate != decode.TARGET_RATE:
+            if untouched and limited is None and native_rate != decode.TARGET_RATE \
+                    and tmap is None:
                 # Only a gain was asked for, so take it from the file at its
                 # own rate: the original times the gain, never resampled to
                 # 48 kHz and back. The measuring above stays at 48 kHz,
@@ -490,6 +523,8 @@ def _one(job: dict) -> dict:
                                   out_audio_rate, source, fmt,
                                   out_rate=native_rate, lufs=shifted["lufs_i"],
                                   p95=shifted["s_p95"])
+            _retime(written, source, tmap, steadied, fmt, job, out_audio, out_audio_rate,
+                    native_rate, shifted)
             estimator = job["estimator"]
             levelled = {
                 "level_estimator": estimator,
@@ -548,12 +583,16 @@ def _one(job: dict) -> dict:
                               for key, value in b_measured.items()}
             # Both written in the SAME format from the same decode, so no
             # codec difference can creep into the comparison.
-            a_path = write.write(out_dir / f"{job['stem']} -- A original", a,
+            a_name = f"{job['stem']} -- A original" + (" steadied" if tmap is not None else "")
+            a_path = write.write(out_dir / a_name, a,
                                  decode.TARGET_RATE, source, fmt,
                                  out_rate=native_rate)
             b_path = write.write(out_dir / f"{job['stem']} -- B {job['label']}", b,
                                  decode.TARGET_RATE, source, fmt,
                                  out_rate=native_rate)
+            for written_path, x_out in ((a_path, a), (b_path, b)):
+                _retime(written_path, source, tmap, steadied, fmt, job, x_out,
+                        decode.TARGET_RATE, native_rate, None)
             estimator = job["estimator"]
             levelled = {
                 "level_estimator": estimator,
@@ -562,7 +601,8 @@ def _one(job: dict) -> dict:
                 "level_after": _rounded(b_measured.get(estimator)),
                 "gain_db": round(float(match_db), 3),
             }
-            variants = [_variant("original", a_path, "original", a),
+            variants = [_variant("original", a_path,
+                                 "original, steadied" if tmap is not None else "original", a),
                         _variant("processed", b_path,
                                  _levelled_label(job["label"], match_db), b,
                                  measured=b_measured)]
@@ -619,6 +659,9 @@ def _one(job: dict) -> dict:
             "level_estimator": None, "level_target": None,
             "level_before": None, "level_after": None, "gain_db": None,
             **(levelled or {}),
+            # What the first stage did: warped onto a steady tempo, or why
+            # not. None where it was not asked for.
+            "steady": steadied,
             "variants": variants,
         }
     return {
@@ -637,6 +680,7 @@ def _one(job: dict) -> dict:
         "match_db": float(match_db),
         "limit": limited,
         "snap_db": float(snap_after - snap_before),
+        "steady": steadied,
     }
 
 

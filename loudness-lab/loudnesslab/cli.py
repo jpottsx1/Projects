@@ -409,7 +409,7 @@ def _separator(jobs: list[dict], cache_dir: Path, porcelain: bool,
         return job.get("air_stems") and float(job.get("air", 0.0)) > 0
 
     wanted = [job for job in jobs
-              if job.get("skip") is None and (kicks(job) or guide(job))]
+              if job.get("skip") is None and (kicks(job) or guide(job) or job.get("steady"))]
     ids = {id(job) for job in wanted}
     state = {"done": 0, "processing_started": False,
              # For the run's timing line: time spent separating, on how
@@ -423,8 +423,9 @@ def _separator(jobs: list[dict], cache_dir: Path, porcelain: bool,
         status, reason = "ok", None
         try:
             audio = decode.decode(Path(job["path"]))
+            # Steadying the tempo reads the drum and bass parts too.
             if stems.has_kick_source(cache_dir, audio, guide=True,
-                                     report=bool(job.get("bass_sub"))):
+                                     report=bool(job.get("bass_sub") or job.get("steady"))):
                 reason = "already separated"
             else:
                 # Keep everything anything reads: separating is the cost.
@@ -970,6 +971,16 @@ def cmd_subbass(args: argparse.Namespace) -> int:
     if args.auto and not wanted_references:
         return fail("error: --auto needs a reference corpus. Give --reference, "
                     "or set it in the profile.")
+    if args.steady and not getattr(args, "stem_mix", None):
+        from . import warp
+        if "demucs" not in stems.available():
+            return fail("error: steadying the tempo reads the drum part, which "
+                        "needs Demucs, not installed here.\nDouble-click "
+                        "'Measure Kick Detection.command' once to install it, or "
+                        "run: .venv/bin/pip install demucs")
+        if not warp.have_engine(warp.DEFAULT_ENGINE):
+            return fail("error: steadying the tempo needs clang++ to build its "
+                        "stretcher once. Run: xcode-select --install")
     if (args.stem_kicks or (args.air_stems and args.air > 0)) \
             and not getattr(args, "stem_mix", None) \
             and "demucs" not in stems.available():
@@ -1226,7 +1237,7 @@ def cmd_subbass(args: argparse.Namespace) -> int:
         # track as they run: skipping here left a track the sub had no use
         # for at its old level, beside the rest at the target (2026-11-02).
         if ((args.no_compare and not args.dry_run) or args.declip
-                or args.target_lra > 0 or args.transient > 0):
+                or args.target_lra > 0 or args.transient > 0 or args.steady):
             skip = None
         name = " - ".join(p for p in (row["artist"], row["title"]) if p) \
             or Path(row["path"]).stem
@@ -1248,6 +1259,7 @@ def cmd_subbass(args: argparse.Namespace) -> int:
             "mud": mud_amount, "mud_note": mud_note,
             "body": body_amount, "body_note": body_note,
             "stem_kicks": bool(args.stem_kicks), "bpm": row["bpm"],
+            "steady": bool(args.steady),
             "bass_sub": bool(args.stem_kicks and args.bass_sub),
             "air_stems": bool(args.air_stems),
             "stem_cache": str(args.stem_cache or database.parent / "stem-cache"),
@@ -1417,7 +1429,8 @@ def cmd_subbass(args: argparse.Namespace) -> int:
                   + note)
 
     prepare = None
-    if stem_choice is None and (args.stem_kicks or (args.air_stems and args.air > 0)):
+    if stem_choice is None and (args.stem_kicks or (args.air_stems and args.air > 0)
+                                or args.steady):
         prepare = _separator(jobs, Path(jobs[0]["stem_cache"]), porcelain,
                              args.quiet)
 
@@ -2083,6 +2096,15 @@ def build_parser() -> argparse.ArgumentParser:
                           f"{profiles.FIELDS['air_tune'] / 1000:.1f} kHz). "
                           "Lower is fuller and costs less peak; higher is "
                           "more sizzle and costs a great deal more")
+    sub.add_argument("--steady", action="store_true", default=None,
+                     help="steady the tempo first: each track's drums are "
+                          "measured, and a live drummer who drifts (kicks "
+                          "15 ms or more off one tempo) is warped onto one "
+                          "steady tempo, keeping the feel, before every other "
+                          "stage. Cues move with the audio and the beatgrid "
+                          "becomes steady (MP3 to MP3). A drum machine or a "
+                          "tight drummer is left as it is. Needs Demucs. On "
+                          "in the disco-70s profile")
     sub.add_argument("--stem-kicks", action="store_true", default=None,
                      help="find the kicks on a Demucs drum stem instead of "
                           "the full mix, where the bassline sets them off "

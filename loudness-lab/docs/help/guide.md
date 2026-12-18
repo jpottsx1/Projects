@@ -77,7 +77,15 @@ put back what the encoder discarded. Re-rip them.
 
 ## What the stages do, in the order they run
 
-**De-clip** goes first, on the file exactly as it arrived, because it puts
+**Steady the tempo** goes before everything, when it is on: a live drummer
+who drifts is stretched onto one steady tempo, keeping the feel, and every
+stage after works on the steady track. Each track is measured first, and
+one already steady is left exactly as it is; Results' **Tempo** column says
+which were steadied and why the others were not. In an MP3 the cue points
+move with the music and the beatgrid becomes one steady grid. On in the
+`disco-70s` profile.
+
+**De-clip** goes next, on the file exactly as it arrived, because it puts
 peaks back and everything after it has to fit under the peak it restores.
 It is the only stage that recovers anything: the shape of the surviving
 waveform says where the flattened peak was heading.
@@ -138,7 +146,7 @@ modern.
 |---|---|---|
 | `level-only` | anything | Lossless. No decode, no re-encode, reversible. |
 | `restore` | unknown material | Levelling plus a sub sized per track. Needs a reference. |
-| `disco-70s` | 1970s disco | 6–9 dB short at 32–63 Hz. De-clipping on, and a 5 dB mud cut. |
+| `disco-70s` | 1970s disco | 6–9 dB short at 32–63 Hz. Tempo steadied where the drummer drifts, de-clipping on, and a 5 dB mud cut. |
 | `eighties` | 1980s pop, new wave | 6–11 dB short. De-clipping off — it measured clean. |
 | `nineties` | late 1990s pop | Low end nearly there; hard-limited instead, so range and attack do the work. |
 

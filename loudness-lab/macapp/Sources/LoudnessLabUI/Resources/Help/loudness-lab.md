@@ -77,7 +77,15 @@ put back what the encoder discarded. Re-rip them.
 
 ## What the stages do, in the order they run
 
-**De-clip** goes first, on the file exactly as it arrived, because it puts
+**Steady the tempo** goes before everything, when it is on: a live drummer
+who drifts is stretched onto one steady tempo, keeping the feel, and every
+stage after works on the steady track. Each track is measured first, and
+one already steady is left exactly as it is; Results' **Tempo** column says
+which were steadied and why the others were not. In an MP3 the cue points
+move with the music and the beatgrid becomes one steady grid. On in the
+`disco-70s` profile.
+
+**De-clip** goes next, on the file exactly as it arrived, because it puts
 peaks back and everything after it has to fit under the peak it restores.
 It is the only stage that recovers anything: the shape of the surviving
 waveform says where the flattened peak was heading.
@@ -138,7 +146,7 @@ modern.
 |---|---|---|
 | `level-only` | anything | Lossless. No decode, no re-encode, reversible. |
 | `restore` | unknown material | Levelling plus a sub sized per track. Needs a reference. |
-| `disco-70s` | 1970s disco | 6–9 dB short at 32–63 Hz. De-clipping on, and a 5 dB mud cut. |
+| `disco-70s` | 1970s disco | 6–9 dB short at 32–63 Hz. Tempo steadied where the drummer drifts, de-clipping on, and a 5 dB mud cut. |
 | `eighties` | 1980s pop, new wave | 6–11 dB short. De-clipping off — it measured clean. |
 | `nineties` | late 1990s pop | Low end nearly there; hard-limited instead, so range and attack do the work. |
 
@@ -429,6 +437,20 @@ level-only: levelling and nothing else, with the peaks limited where the ceiling
 There are deliberately no era profiles. Era-keyed curves were the obvious idea and the measurements ruled them out twice: every clean corpus here is a compilation carrying a reissue date, so a rule reading the year treats old masters as modern; and within a single era the spread between tracks at 32 Hz is 14-24 dB against roughly 5 dB between one era's median and the next, so a curve fitted to the era moves the median and leaves most tracks further from the target than they started.
 
 "Save…" keeps whatever is on the sliders right now under a name of your own, listed below the built-in profiles. It carries no measured claim -- unlike the profiles above it, it is not backed by a corpus -- so it cannot be saved under one of their names. "Delete" removes a saved one; the built-in profiles cannot be deleted.
+
+## Steady tempo
+
+### Steady the tempo
+
+*Warps a live drummer who drifts onto one steady tempo, first, keeping the feel.*
+
+A drummer in 1977 played to no click. Disco Inferno's kicks wander 250 ms from one steady tempo over its length; twelve disco records measured for this project wandered 30 to 250 ms. Beatmatched against a record from a machine, that drift is the mix sliding apart.
+
+This finds the beats on the drum track, draws one steady tempo through them -- the drummer's own average, so the length barely changes -- and stretches the music onto it. Each beat keeps its own push or lag against that tempo, so the groove is still the drummer's; what goes is the slow drift. The kicks then sit within about 5 to 10 ms of one tempo.
+
+Each track is measured first. A drum machine, a sequencer or a tight drummer -- under 15 ms off one tempo -- is left exactly as it is. And a warp is kept only where it held: the warped kicks are measured again, and unless they sit under 15 ms off and at most half as far as before, the track goes on unwarped and Results says why.
+
+It runs first, before every other option, so the kicks the sub follows and the levels measured are the steady track's. In an MP3, cue points move with the music and the beatgrid becomes one steady grid at the new tempo; the tempo tag is updated. Needs the drum track (Demucs), separated once and kept. On in the 1970s disco profile.
 
 ## Clipped peaks
 

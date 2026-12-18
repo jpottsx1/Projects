@@ -51,6 +51,10 @@ struct Manifest: Codable {
         let levelBefore: Double?
         let levelAfter: Double?
         let gainDB: Double?
+        /// What steadying the tempo did, the first stage: warped onto one
+        /// tempo, or why not. Nil where it was not asked for, and in a
+        /// manifest from before it existed.
+        let steady: Steady?
 
         var id: String { source }
 
@@ -80,6 +84,23 @@ struct Manifest: Codable {
             case levelBefore = "level_before"
             case levelAfter = "level_after"
             case gainDB = "gain_db"
+            case steady
+        }
+    }
+
+    struct Steady: Codable, Equatable {
+        let warped: Bool
+        let reason: String?
+        let bpm: Double?
+        /// The kicks' distance off one steady tempo, median ms, before and
+        /// after the warp.
+        let beforeMS: Double?
+        let afterMS: Double?
+
+        enum CodingKeys: String, CodingKey {
+            case warped, reason, bpm
+            case beforeMS = "before_ms"
+            case afterMS = "after_ms"
         }
     }
 

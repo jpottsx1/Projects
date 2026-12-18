@@ -220,6 +220,11 @@ struct SettingsPanel: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .help(Help.profile.detail)
 
+                // First, because it runs first: every option below works on
+                // the steadied track.
+                Toggle("Steady the tempo", isOn: $profile.steady)
+                    .help(Help.steady.summary)
+
                 Group {
                     Toggle("Restore clipped peaks", isOn: $profile.declip)
                         .help(Help.declip.summary)
@@ -623,6 +628,29 @@ extension ResultsPanel {
         }
         TableColumn("Limit") { row in
             Text(row.limitDB.map { $0 > 0 ? String(format: "-%.1f dB", $0) : "—" } ?? "—")
+        }
+        TableColumn("Tempo") { row in
+            Self.tempoCell(row)
+        }
+    }
+
+    /// "Steadied 128.6" where the first stage warped the track, with how far
+    /// its kicks sat off one tempo before and after; "—" where it did not,
+    /// with why ("already steady", "the warp did not hold the beat").
+    @ViewBuilder
+    static func tempoCell(_ row: Manifest.Track) -> some View {
+        if let steady = row.steady {
+            if steady.warped, let bpm = steady.bpm {
+                Text(String(format: "Steadied %.1f", bpm))
+                    .help(String(format: "Warped onto one steady tempo, the feel kept: kicks "
+                                 + "%.0f ms off one tempo before, %.0f after. Cues moved with "
+                                 + "the music; the beatgrid is steady.",
+                                 steady.beforeMS ?? 0, steady.afterMS ?? 0))
+            } else {
+                Text("—").help("Not steadied: " + (steady.reason ?? "no reason given"))
+            }
+        } else {
+            Text("—").help("Steadying the tempo was not asked for.")
         }
     }
 

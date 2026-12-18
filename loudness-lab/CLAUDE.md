@@ -282,7 +282,7 @@ loudnesslab/     the Python: bs1770, spectrum, subbass, declip, expand,
                  steady: Mixed In Key and Serato frames)
                  intro (intro edits: a cold-start track given an intro
                  made from its own instrumental; Session = `intro --serve`)
-                 stemmix (the Stem Mix sheet's layers: four stems, the sub
+                 stemmix (the Stem Mix tab's layers: four stems, the sub
                  and the air, prepared by `subbass --stem-preview`, played
                  live by the app, written by `subbass --stem-mix`)
 tests/           its tests
@@ -373,7 +373,21 @@ the stages' own quadratic from sums in mix.json (`gain_from_stats`, mirrored
 by `StemMix.quadraticGain`). Commit runs `subbass --stem-mix choice.json`,
 which builds the track from the same layers at the same gains and then
 levels and writes as usual. Save As runs the same commit with no A/B pair into a
-scratch `--out` and moves the finished file to the name chosen. `tests/test_stemmix.py` holds commit == preview
+scratch `--out` and moves the finished file to the name chosen, leaving the
+Results alone (`Engine.ResultsMode.keep`).
+
+In the app it is a right-pane tab, not a sheet: the window owns the
+`StemMixSession`, the tab follows the track last picked (list highlight or
+Results row), and the list's and the Results' context menus open it. A
+Commit is merged into the Results already showing (`Engine.merging`,
+`ResultsMode.merge`): it replaces that track's row, keeps the others, and
+carries the run's own processed file as a third A/B side
+(`Variant.earlierKind`). The manifest's `stem_mix` (`stemmix.record`) holds
+the levels for the Results row and the choice file, which Save Finished
+passes back with `--stem-mix` -- an ordinary re-run there would silently
+put the settings' mix back. So a committed mix's layer folder is kept while
+a Results row points at it; `StemMixSession.sweep` removes the rest when
+the next mix is split. `tests/test_stemmix.py` holds commit == preview
 (to the FLAC's quantisation) and fails on a neighbouring setting;
 `StemMixTests.swift` holds the app's gains to the Python's. Kicks from
 (drum track / full mix) and "follows the bass line" are live too: preview

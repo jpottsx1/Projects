@@ -679,6 +679,11 @@ def _one(job: dict) -> dict:
             # What the first stage did: warped onto a steady tempo, or why
             # not. None where it was not asked for.
             "steady": steadied,
+            # The levels chosen by ear, where this track is a stem mix
+            # (stemmix.record): the Results row shows them, and Save
+            # Finished writes the same mix again from the choice file.
+            "stem_mix": (stemmix.record(stem_mix, job.get("stem_mix_file"))
+                         if stem_mix is not None else None),
             "variants": variants,
         }
     return {

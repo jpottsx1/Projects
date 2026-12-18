@@ -1297,7 +1297,8 @@ def cmd_subbass(args: argparse.Namespace) -> int:
             # What was chosen by ear, in place of what the settings would
             # size: the sub and air are the bundle's layers at the chosen
             # amounts, and nothing is separated again.
-            job.update(stem_mix=stem_choice, skip=None, stem_kicks=False,
+            job.update(stem_mix=stem_choice, stem_mix_file=str(args.stem_mix),
+                       skip=None, stem_kicks=False,
                        bass_sub=False, air_stems=False,
                        amount=float(stem_choice.get("sub_db", 0.0)),
                        air=float(stem_choice.get("air_db", 0.0)),

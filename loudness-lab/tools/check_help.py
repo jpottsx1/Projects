@@ -55,6 +55,7 @@ DOCUMENTED_BY = {
     "airFixed": "airFixed",
     "airStems": "airStems",
     "bassSub": "bassSub",
+    "steady": "steady",
 }
 
 

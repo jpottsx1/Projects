@@ -21,9 +21,6 @@ final class Engine: ObservableObject {
     @Published private(set) var log = ""
     @Published private(set) var manifest: Manifest?
 
-    /// Forget the last run's results -- a stem mix saved elsewhere has
-    /// moved its file away, and a row pointing at nothing helps no one.
-    func clearResults() { manifest = nil }
     @Published private(set) var failure: String?
     @Published private(set) var progress: Double?
 
@@ -117,15 +114,41 @@ final class Engine: ObservableObject {
     /// level under the song's own name. Only once that has worked are
     /// the old A and B files deleted, and the manifest, which a one-track run
     /// would otherwise have replaced whole, keeps every other track.
+    /// What a run does to the Results already showing.
+    enum ResultsMode {
+        /// A new run: its results replace them.
+        case replace
+        /// A stem mix committed into them: its row joins the run there
+        /// (`merging`), and if it writes nothing they come back as they were.
+        case merge
+        /// A stem mix saved to a file of its own: they stay as they were.
+        case keep
+    }
+
     func saveFinished(_ track: Manifest.Track, folders: [URL], profile: Profile,
                       outputDirectory: URL, databaseURL: URL,
                       format: AudioWriter.Format) async {
         guard !isRunning, let before = manifest,
               track.variants.count > 1 else { return }
+        // A stem mix is written again from the layers it was heard from;
+        // an ordinary run here would quietly put back the settings' mix.
+        var stemMix: URL?
+        if let record = track.stemMix {
+            guard let choice = record.choice, FileManager.default.fileExists(atPath: choice),
+                  FileManager.default.fileExists(atPath: URL(fileURLWithPath: choice)
+                    .deletingLastPathComponent().appendingPathComponent("mix.json").path)
+            else {
+                failure = "\(track.name)'s stem mix layers are gone, so its finished "
+                    + "version cannot be written from them. Open Stem Mix on it again."
+                return
+            }
+            stemMix = URL(fileURLWithPath: choice)
+        }
         await run(folders: folders, profile: profile, limit: Int.max, compare: false,
                   dryRun: false, outputDirectory: outputDirectory,
                   databaseURL: databaseURL, format: format,
-                  only: [track.source], replaceOriginals: false, report: false)
+                  only: [track.source], replaceOriginals: false, report: false,
+                  stemMix: stemMix)
         guard let made = manifest?.tracks.first(where: { $0.source == track.source }),
               let final = made.variants.first(where: { $0.kind == "processed" }),
               FileManager.default.fileExists(atPath: final.path) else {
@@ -137,6 +160,8 @@ final class Engine: ObservableObject {
         for variant in track.variants where variant.path != final.path {
             try? FileManager.default.removeItem(atPath: variant.path)
         }
+        // A stem mix's layers have done their job once it is written.
+        if let stemMix { try? FileManager.default.removeItem(at: stemMix.deletingLastPathComponent()) }
         let merged = Manifest(version: before.version, rate: before.rate,
                               aligned: before.aligned, profile: before.profile,
                               settings: before.settings,
@@ -149,6 +174,41 @@ final class Engine: ObservableObject {
         }
         reportFinishedRun(merged)
         say("Saved \(final.url.lastPathComponent); deleted its comparison files.")
+    }
+
+    /// A stem mix's results joined to the run already in the Results:
+    /// its row replaces that track's row, or is added after the others.
+    /// Where the run had made its own version of the track, that version
+    /// is kept as one more side to switch to, so the mix is heard against
+    /// what the settings alone gave it, not only against the original.
+    nonisolated static func merging(_ made: Manifest, into previous: Manifest?,
+                                    exists: (String) -> Bool = {
+                                        FileManager.default.fileExists(atPath: $0)
+                                    }) -> Manifest {
+        guard var merged = previous else { return made }
+        for var track in made.tracks {
+            guard let at = merged.tracks.firstIndex(where: { $0.source == track.source }) else {
+                merged.tracks.append(track)
+                continue
+            }
+            let earlier = merged.tracks[at]
+            // The run's own version: its processed side, or, where the
+            // track was already a stem mix, the run's version that mix kept.
+            let carried = earlier.stemMix == nil
+                ? earlier.variants.first { $0.kind == "processed" }.map {
+                    Manifest.Variant(kind: Manifest.Variant.earlierKind,
+                                     label: "\($0.label) (before stem mix)", path: $0.path,
+                                     seconds: $0.seconds, lufsI: $0.lufsI, sP95: $0.sP95,
+                                     truePeakDBTP: $0.truePeakDBTP)
+                }
+                : earlier.variants.first { $0.kind == Manifest.Variant.earlierKind }
+            if let carried, exists(carried.path),
+               !track.variants.contains(where: { $0.path == carried.path }) {
+                track.variants.append(carried)
+            }
+            merged.tracks[at] = track
+        }
+        return merged
     }
 
     func cancel() { flag.cancel() }
@@ -389,11 +449,18 @@ final class Engine: ObservableObject {
              only: Set<String>? = nil,
              replaceOriginals: Bool = false,
              report: Bool = true,
-             stemMix: URL? = nil) async {
+             stemMix: URL? = nil,
+             results: ResultsMode = .replace) async {
         guard !isRunning, !folders.isEmpty else { return }
+        let previous = results == .replace ? nil : manifest
         isRunning = true; flag.reset(); failure = nil; manifest = nil
         log = ""; progress = nil
-        defer { isRunning = false; progress = nil; progressNote = nil }
+        defer {
+            isRunning = false; progress = nil; progressNote = nil
+            if results == .keep || (results == .merge && manifest == nil) {
+                manifest = previous
+            }
+        }
 
         let outcome = Outcome()
         do {
@@ -459,6 +526,16 @@ final class Engine: ObservableObject {
                 // itself and has no separate original left to hand back.
                 if !replaceOriginals, report, let manifest {
                     reportFinishedRun(manifest)
+                }
+                if results == .merge, let made = manifest {
+                    let merged = Self.merging(made, into: previous)
+                    manifest = merged
+                    // The one-track run wrote a manifest of one; write the
+                    // whole one back, as Save Finished does.
+                    if let data = try? JSONEncoder().encode(merged) {
+                        try? data.write(to: outputDirectory.appendingPathComponent("manifest.json"),
+                                        options: .atomic)
+                    }
                 }
                 // A replacing run's manifest points each swapped track's
                 // processed file at its source: those files are new audio

@@ -383,6 +383,27 @@ def describe(choice: dict) -> str:
               f"air {_clamp(choice.get('air_db', 0.0), AIR_MAX_DB):+.1f}")
 
 
+def record(choice: dict, file: str | None = None) -> dict:
+    """The choice as the manifest keeps it, so the Results row can show
+    the stem levels and Save Finished can write the same mix again: each
+    stem's level in dB (None where its fader is off), the Bass, Punch and
+    Air amounts, where the kicks were found, the sentence `describe`
+    gives, and the choice file the app wrote (None when not given)."""
+    levels = choice.get("levels_db") or {}
+
+    def level(name):
+        db = float(levels.get(name, 0.0))
+        return None if level_gain(db) == 0 else round(min(db, LEVEL_MAX_DB), 1)
+    return {**{f"{name}_db": level(name) for name in STEMS},
+            "sub_db": round(_clamp(choice.get("sub_db", 0.0), SUB_MAX_DB), 1),
+            "punch_db": round(_clamp(choice.get("punch_db", 0.0), PUNCH_MAX_DB), 1),
+            "air_db": round(_clamp(choice.get("air_db", 0.0), AIR_MAX_DB), 1),
+            "kicks": kicks_of(choice),
+            "bassline": bool(choice.get("bassline", True)) and kicks_of(choice) == "drums",
+            "summary": describe(choice),
+            "choice": file}
+
+
 def commit(job: dict, original: np.ndarray, measure=None) -> dict:
     """The chosen mix as a processing run's stages would have left the
     track: the same keys `render._front` returns, plus `after` (the mix),

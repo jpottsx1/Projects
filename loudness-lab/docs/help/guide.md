@@ -39,6 +39,10 @@ against a real Serato file.
    first, so a new batch is not mixed in with an old one.
 6. **Listen.** The Results tab plays the before and after, level-matched,
    and Shift-Space switches between them on the same sample.
+   A track the settings cannot get right — a vocal too far forward, a
+   drum kit buried — can be mixed by ear in the **Stem Mix** tab, and the
+   mix comes back into the Results beside the run's own version. See
+   *Mixing one track by ear* below.
 7. **Only then, if you want it, put the result in your library.** That is a
    separate run with Replace originals ticked, covered below.
 
@@ -360,6 +364,60 @@ taller.
 
 Listen against the original before committing a folder to a lossy
 generation.
+
+## Mixing one track by ear
+
+The settings decide a whole folder at once. Now and then one record needs
+something no setting gives it — the vocal sits too hot, the kick is buried
+under the guitars, the sub wants to follow the bass line on this song and
+not the next. That is what the **Stem Mix** tab is for. It sits beside
+Survey and Results and works on whichever track you last picked: one
+highlighted in the list, or a row in the Results.
+
+**Getting there.** Pick a track and open the Stem Mix tab, then press
+**Split into Stems**. Or right-click the track — in the list, or its row in
+the Results — and choose **Stem Mix…**, which does both. The list's footer
+has the same button for the highlighted track. Splitting takes about a
+minute: the track is separated into drums, bass guitar, melody and vocals,
+and the sub and the air are laid out as layers of their own.
+
+**Mixing.** It then plays, and every fader is heard the moment it moves:
+the four stems, Bass (the sub), where the kicks are found, whether the sub
+follows the bass line, Punch and Air. It starts where a processing run
+would — the de-clipping, range, attack, mud and body the settings on the
+left ask for, and the Bass and Air they would give this track — so you are
+adjusting the run's answer, not starting from nothing. The A/B player is
+hidden while this tab is showing, because the mix has its own; switching
+tabs pauses it, and the mix stays open.
+
+**Committing.** **Commit** writes the track from the same layers at the
+same gains — what you heard is what is written — then levels it to the
+target like every finished track. It lands in the **Results**: the row for
+that track is replaced, or added if the run did not have it, and every
+other row stays. It is loaded in the A/B player straight away, with three
+sides where the run had made its own version of the track: the original,
+the stem mix, and the run's version marked *before stem mix*, so you hear
+whether the mix beat what the settings alone did. The row shows the stem
+levels you chose under the track's name.
+
+Not right yet? Go back to the Stem Mix tab and press **Change the Mix**:
+the faders are where you left them, and a new Commit replaces the old one.
+**Save finished version** on a stem-mixed row writes the mix you chose,
+without compare files, not an ordinary run of the track. **Save As…**
+writes the mix to a file you name instead and leaves the Results alone.
+**Discard** throws the stems away without writing anything.
+
+**When to use it, and when not.** Use it for the handful of tracks that
+stand out after a run — a problem you can name in one record. If a whole
+folder needs the same change, change the setting instead: a stem mix is
+one track's decision and is not remembered for the next. Picking another
+track while a mix is open does not close it; the tab says which track is
+picked and offers **Mix This One Instead**.
+
+The stems wait in Music › LoudnessLab › stem-mix, about 115 MB for five
+minutes of music. A mix's stems are kept while its row is in the Results
+(Save finished version needs them) and removed when the next mix is
+split after that row is gone, or once the finished version is saved.
 
 ## When something goes wrong
 

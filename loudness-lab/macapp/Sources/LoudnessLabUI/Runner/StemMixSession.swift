@@ -10,9 +10,11 @@ import Foundation
 /// while a slider moves. Commit writes the choice beside the layers and
 /// runs the processing command for this one track with `--stem-mix`; the
 /// command builds the track from the same layers at the same gains, then
-/// levels and writes it as any run does. Cancel, or a finished Commit,
-/// removes the scratch folder. Nothing reaches the output folder before
-/// Commit.
+/// levels and writes it as any run does. Cancel or Save As removes the
+/// scratch folder; a Commit into the Results keeps it while a row there
+/// points at it, so the mix can be changed and committed again and Save
+/// Finished can write it once more. Nothing reaches the output folder
+/// before Commit.
 @MainActor
 final class StemMixSession: ObservableObject {
 
@@ -36,6 +38,8 @@ final class StemMixSession: ObservableObject {
 
     private var folder: URL?
     private var started: StemMix.Choice?
+    /// A Commit into the Results points at these layers: keep them.
+    private var kept = false
     private let flag = Engine.CancelFlag()
 
     init(path: String) { self.path = path }
@@ -54,10 +58,14 @@ final class StemMixSession: ObservableObject {
     /// command for the current settings (`Engine.processArguments`), so the
     /// preview starts where a run would: the same de-clipping, dynamics,
     /// mud and body before the sub, the same sub and air amounts to begin.
-    func prepare(arguments: [String], bassSub: Bool) async {
+    /// `keep` is the layer folders a row in the Results still points at
+    /// (Save Finished writes those mixes again); every other folder left
+    /// in the scratch area by an earlier mix is removed first.
+    func prepare(arguments: [String], bassSub: Bool, keep: Set<String> = []) async {
         guard phase != .preparing else { return }
         guard let tool = CLI.locate() else { phase = .failed(CLI.missing); return }
         discardLayers()
+        Self.sweep(keeping: keep)
         phase = .preparing
         flag.reset()
         let folder = Self.scratch.appendingPathComponent(UUID().uuidString, isDirectory: true)
@@ -100,6 +108,31 @@ final class StemMixSession: ObservableObject {
     /// what the settings gave this track.
     func reset() { choice = started }
 
+    /// Back to the faders after a Commit into the Results, to change the
+    /// mix and commit it again. The layers were kept for this.
+    func reopen() {
+        guard phase == .committed, bundle != nil, savedTo == nil else { return }
+        phase = .ready
+    }
+
+    /// Whether the mix can be taken up again after its Commit.
+    var canReopen: Bool { phase == .committed && bundle != nil && savedTo == nil }
+
+    /// The layer folder, while there is one.
+    var layerFolder: URL? { folder }
+
+    /// Removes every layer folder in the scratch area but those in `keep`:
+    /// a mix closed without Commit, or committed and since replaced in the
+    /// Results, leaves about 115 MB per five minutes of music behind.
+    nonisolated static func sweep(keeping keep: Set<String>) {
+        let files = FileManager.default
+        let kept = Set(keep.map { URL(fileURLWithPath: $0).standardizedFileURL.path })
+        for folder in (try? files.contentsOfDirectory(at: scratch, includingPropertiesForKeys: nil)) ?? []
+        where !kept.contains(folder.standardizedFileURL.path) {
+            try? files.removeItem(at: folder)
+        }
+    }
+
     /// Write the chosen mix as a finished track. `run` is the app's
     /// processing run for this one track with the choice file attached
     /// (`Engine.run(..., stemMix:)`); it returns nil once the track is
@@ -120,9 +153,15 @@ final class StemMixSession: ObservableObject {
                 // Kept: the mix can be tried again, or cancelled.
                 problem = failure
                 phase = .ready
-            } else {
+            } else if let saveAs {
                 discardLayers()
                 savedTo = saveAs
+                phase = .committed
+            } else {
+                // Into the Results: the layers stay, so the mix can be
+                // changed and committed again, and Save Finished can write
+                // it once more without compare files.
+                kept = true
                 phase = .committed
             }
         } catch {
@@ -130,8 +169,9 @@ final class StemMixSession: ObservableObject {
         }
     }
 
-    /// Stop preparing, stop playing, and remove the layers. Nothing was
-    /// written anywhere else.
+    /// Stop preparing, stop playing, and remove the layers -- unless a
+    /// Commit put this mix in the Results, which still needs them. Nothing
+    /// was written anywhere else.
     func cancel() {
         flag.cancel()
         discardLayers()
@@ -140,7 +180,8 @@ final class StemMixSession: ObservableObject {
 
     private func discardLayers() {
         player.unload()
-        if let folder { try? FileManager.default.removeItem(at: folder) }
+        if let folder, !kept { try? FileManager.default.removeItem(at: folder) }
+        kept = false
         folder = nil
         bundle = nil
         choice = nil

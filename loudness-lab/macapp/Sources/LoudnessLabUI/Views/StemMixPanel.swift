@@ -3,52 +3,45 @@ import SwiftUI
 import UniformTypeIdentifiers
 import LoudnessKit
 
-/// The stem mix, as a sheet over the window: four stem faders, Bass,
+/// The stem mix, in the right pane's Stem Mix tab: four stem faders, Bass,
 /// where the kicks come from and whether the sub follows the bass line,
-/// Punch and Air, a transport, and Commit or Cancel. See `StemMixSession` and
-/// `Help.stemMix` for what happens underneath.
+/// Punch and Air, a transport, and Commit. The window owns the session
+/// (`ContentView`), so the mix stays open while the tab is left for the
+/// Results and back. See `StemMixSession` and `Help.stemMix` for what
+/// happens underneath.
 struct StemMixPanel: View {
-    @StateObject private var session: StemMixSession
-    /// The processing command for the current settings, without a selection.
-    let arguments: () -> [String]
-    let bassSub: Bool
+    @ObservedObject var session: StemMixSession
     /// A processing run is already going: Commit waits for it.
     let busy: Bool
+    /// Splits the track again, with the settings as they are now.
+    let prepare: () -> Void
     /// Processes this track with the choice file attached -- into the
-    /// output folder, or to the Save As file when there is one; nil once
+    /// Results, or to the Save As file when there is one; nil once
     /// written, or why not.
     let commit: (URL, URL?) async -> String?
+    /// Shows the committed row in the Results tab.
+    let showResult: () -> Void
     let close: () -> Void
     /// Where Save As starts, and the format it writes.
     let saveDirectory: URL
     let format: AudioWriter.Format
 
-    init(path: String, arguments: @escaping () -> [String], bassSub: Bool, busy: Bool,
-         saveDirectory: URL, format: AudioWriter.Format,
-         commit: @escaping (URL, URL?) async -> String?, close: @escaping () -> Void) {
-        _session = StateObject(wrappedValue: StemMixSession(path: path))
-        self.arguments = arguments
-        self.bassSub = bassSub
-        self.busy = busy
-        self.saveDirectory = saveDirectory
-        self.format = format
-        self.commit = commit
-        self.close = close
-    }
-
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Stem Mix").font(.title3.bold())
-                Text(session.name).lineLimit(1).truncationMode(.middle)
-                    .foregroundStyle(.secondary)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(session.name).font(.headline)
+                        .lineLimit(1).truncationMode(.middle)
+                    Text(URL(fileURLWithPath: session.path).deletingLastPathComponent().path)
+                        .font(.caption).foregroundStyle(.secondary)
+                        .lineLimit(1).truncationMode(.head)
+                }
+                content
             }
-            content
+            .padding(16)
+            .frame(maxWidth: 640, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(20)
-        .frame(width: 560)
-        .task { await session.prepare(arguments: arguments(), bassSub: bassSub) }
-        .onDisappear { session.cancel() }
         .help(Help.stemMix.summary)
     }
 
@@ -69,11 +62,8 @@ struct StemMixPanel: View {
                 .fixedSize(horizontal: false, vertical: true)
             HStack {
                 Spacer()
-                Button("Close") { session.cancel(); close() }
-                    .keyboardShortcut(.cancelAction)
-                Button("Try Again") {
-                    Task { await session.prepare(arguments: arguments(), bassSub: bassSub) }
-                }
+                Button("Close") { close() }
+                Button("Try Again") { prepare() }
             }
         case .ready, .committing:
             if let bundle = session.bundle {
@@ -81,7 +71,8 @@ struct StemMixPanel: View {
                 mixer(bundle)
                 Text("Nothing is written until Commit. Commit writes this mix "
                      + "with the current settings' format and output folder, "
-                     + "levelled to the target like every finished track.")
+                     + "levelled to the target like every finished track, and "
+                     + "puts it in the Results and the A/B player.")
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -103,17 +94,28 @@ struct StemMixPanel: View {
                     .font(.callout).textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
-                Text("Written. It is in the Results tab, ready to compare.")
+                Text("Committed. It is in the Results, loaded in the A/B player "
+                     + "against the original -- and against the run's own "
+                     + "version, where the run made one. Change the Mix to try "
+                     + "again from these faders; the new commit replaces this one.")
                     .font(.callout)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             HStack {
+                if session.canReopen {
+                    Button("Change the Mix") { session.reopen() }
+                        .help("Back to the faders where they were, to adjust and Commit again.")
+                }
                 Spacer()
                 if let saved = session.savedTo {
                     Button("Show in Finder") {
                         NSWorkspace.shared.activateFileViewerSelecting([saved])
                     }
+                } else {
+                    Button("Show in Results") { showResult() }
                 }
-                Button("Done") { close() }.keyboardShortcut(.defaultAction)
+                Button("Done") { close() }
+                    .help("Close the mix. A committed mix stays in the Results.")
             }
         }
     }
@@ -124,9 +126,8 @@ struct StemMixPanel: View {
                 .disabled(!ready || !session.hasChanged)
                 .help("Every stem back to 0 dB; Bass, Punch, Air and the kicks back to what the settings give this track.")
             Spacer()
-            Button("Cancel") { session.cancel(); close() }
-                .keyboardShortcut(.cancelAction)
-                .help("Close without writing anything. The stems are thrown away.")
+            Button("Discard") { close() }
+                .help("Close the mix without writing anything. The stems are thrown away.")
             Button("Save As…") { saveAs() }
                 .disabled(!ready || busy)
                 .help(busy ? "A run is going; save when it has finished."
@@ -135,10 +136,10 @@ struct StemMixPanel: View {
             Button("Commit") {
                 Task { await session.commit(run: commit) }
             }
-            .keyboardShortcut(.defaultAction)
             .disabled(!ready || busy)
             .help(busy ? "A run is going; Commit when it has finished."
-                  : "Write this track with these levels, this Bass, Punch and Air.")
+                  : "Write this track with these levels, this Bass, Punch and Air, "
+                    + "into the Results and the A/B player.")
         }
     }
 
@@ -283,8 +284,10 @@ private struct Transport: View {
                 Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
                     .frame(width: 18)
             }
-            .keyboardShortcut(.space, modifiers: [])
-            .help("Play or pause the mix (Space)")
+            // No Space shortcut here, as there was in the sheet: in a tab
+            // it would take Space from the profile name's text field and
+            // from the list's own preview.
+            .help("Play or pause the mix")
             Slider(value: Binding(get: { player.position },
                                   set: { player.seek(to: $0) }),
                    in: 0...max(player.duration, 0.1))

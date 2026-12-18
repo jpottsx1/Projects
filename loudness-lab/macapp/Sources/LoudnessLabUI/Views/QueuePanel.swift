@@ -18,6 +18,9 @@ struct QueuePanel: View {
     var onPreview: (String) -> Void = { _ in }
     /// Opens the stem mix for a track. Nil hides the way in.
     var onStemMix: ((String) -> Void)?
+    /// The highlighted track. The window's, not the list's own, because
+    /// the Stem Mix tab follows it.
+    @Binding var highlighted: String?
 
     /// How the list is shown. "Processing order" is the order the run works
     /// through and the "will process" limit counts from; artist and song only
@@ -29,7 +32,6 @@ struct QueuePanel: View {
     }
     @AppStorage("queueSortOrder") private var sortOrder = SortOrder.processing
 
-    @State private var highlighted: String?
     @FocusState private var listFocused: Bool
 
     /// Artist and song from an "Artist - Song" name; a name without the
@@ -235,11 +237,12 @@ struct QueuePanel: View {
                 Spacer(minLength: 6)
                 if let onStemMix {
                     Button("Stem Mix…") {
-                        if let path = highlighted ?? shown.first?.path { onStemMix(path) }
+                        if let path = highlighted { onStemMix(path) }
                     }
                     .controlSize(.small)
-                    .disabled(queue.items.isEmpty)
-                    .help(Help.stemMix.summary)
+                    .disabled(highlighted == nil)
+                    .help(highlighted == nil ? "Highlight a track to mix its stems."
+                          : Help.stemMix.summary)
                 }
             }
             if let note = queue.note {

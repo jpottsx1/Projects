@@ -916,9 +916,11 @@ enum Help {
         next starts from the top, on the same version (A or B) you were \
         hearing; stopped stays stopped.
 
-        Right-click a song for Send to Intro/Outro, which opens the intro and \
+        Right-click a song for Stem Mix… (to mix that track's stems by ear \
+        in the Stem Mix tab), Send to Intro/Outro, which opens the intro and \
         outro editor on its processed version (the B) to finish the edit, or \
-        Show in Finder.
+        Show in Finder. A stem-mixed row shows the stem levels chosen under \
+        its name; hover for the whole mix.
 
         Asked is what the sub was asked for: with per-track sizing, how far \
         the track's low end sat under the reference (capped). Why says why \
@@ -938,16 +940,22 @@ enum Help {
 
     static let stemMix = HelpEntry(
         title: "Stem Mix",
-        summary: "Split one track into drums, bass, melody and vocals, set their levels, the Bass, Punch and Air by ear, then Commit.",
+        summary: "One track split into drums, bass, melody and vocals, mixed by ear with Bass, Punch and Air, and committed into the Results.",
         detail: """
-        Highlight a track in the list and press Stem Mix… (or right-click \
-        it). The track is split into four stems -- drums, bass guitar, \
-        melody (everything else that is not a voice) and vocals -- which \
-        takes about a minute. Then it plays, and every control is heard \
-        the moment it moves: the four faders, Bass (the sub under the kicks \
-        and the bass notes), where the kicks are found, whether the sub \
-        follows the bass line, Punch and Air (the harmonics in the top \
-        octave).
+        The Stem Mix tab, beside Survey and Results, works on the track \
+        last picked -- highlighted in the list, or a row in the Results. \
+        Press Split into Stems there, or right-click the track in either \
+        place and choose Stem Mix…. The track is split into four stems -- \
+        drums, bass guitar, melody (everything else that is not a voice) \
+        and vocals -- which takes about a minute. Then it plays, and every \
+        control is heard the moment it moves: the four faders, Bass (the \
+        sub under the kicks and the bass notes), where the kicks are found, \
+        whether the sub follows the bass line, Punch and Air (the harmonics \
+        in the top octave).
+
+        The mix stays open while you look at other tabs; leaving the tab \
+        pauses it. Picking another track does not close it: the tab names \
+        the track picked and offers Mix This One Instead.
 
         Kicks from is the setting "Find kicks on the drum track", switched \
         live: Drum track finds them on the separated drums, Full mix in the \
@@ -960,26 +968,36 @@ enum Help {
         air are separate layers held in memory, and each control is only a \
         gain on one of them. Commit then writes the track from those same \
         layers at those same gains, so what is written is what you heard \
-        -- then levelled to the target, as every finished track is. Cancel \
+        -- then levelled to the target, as every finished track is. Discard \
         throws the layers away; nothing reaches the output folder until \
         Commit.
 
+        Commit puts the track in the Results: its row is replaced (or added), \
+        every other row stays, and it opens in the A/B player against the \
+        original -- and against the run's own version of the track, marked \
+        "before stem mix", where the run made one. The row shows the stem \
+        levels under the name. Change the Mix goes back to the faders as \
+        they were; a new Commit replaces the last. Save finished version on \
+        that row writes the mix again without compare files.
+
         Save As… writes the same track to a file you name instead: one \
         finished file, levelled, in the format the settings choose, and \
-        nothing in the output folder or the Results tab.
+        the Results left as they were.
 
         The stages before the sub (de-clipping, range, attack, mud, body) \
-        run as the settings ask when the mix opens. Bass and Air start at \
-        what the settings would give this track and are sized the same way: \
-        Bass +5 is the 31.5-63 Hz octave five dB above where the track had \
-        it. A fader at the bottom is off, not merely quiet. Punch here \
+        run as the settings ask when the track is split. Bass and Air start \
+        at what the settings would give this track and are sized the same \
+        way: Bass +5 is the 31.5-63 Hz octave five dB above where the track \
+        had it. A fader at the bottom is off, not merely quiet. Punch here \
         shapes the drum track's 2-6 kHz only, not the whole mix's, so the \
         hi-hats ride with the kicks and the vocals and guitars are left \
         alone; it moves with the Drums fader. Punch Decay is the setting's.
 
-        The layers wait in ~/Music/LoudnessLab/stem-mix while the mix is \
-        open -- about 115 MB each for five minutes of music -- and are \
-        removed on Cancel and after Commit.
+        The layers wait in ~/Music/LoudnessLab/stem-mix -- about 115 MB for \
+        five minutes of music. They are removed on Discard and Save As; a \
+        committed mix keeps them while its row is in the Results, and they \
+        go when the next mix is split after that, or once its finished \
+        version is saved.
         """)
 
     /// A named struct rather than a tuple, because `ForEach` over an array

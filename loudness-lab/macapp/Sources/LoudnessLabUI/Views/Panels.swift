@@ -579,6 +579,8 @@ struct SettingsPanel: View {
 struct ResultsPanel: View {
     let manifest: Manifest?
     @Binding var chosen: Manifest.Track?
+    /// Opens the stem mix on a row's source track. Nil hides the way in.
+    var onStemMix: ((String) -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -586,13 +588,22 @@ struct ResultsPanel: View {
                 Table(manifest.tracks, selection: Binding(
                     get: { chosen.map { Set([$0.id]) } ?? [] },
                     set: { ids in chosen = manifest.tracks.first { ids.contains($0.id) } })) {
-                    TableColumn("Track", value: \.name)
+                    TableColumn("Track") { row in Self.trackCell(row) }
                     levelColumns
                     treatmentColumns
                     clipColumns
                 }
                 .contextMenu(forSelectionType: Manifest.Track.ID.self) { ids in
                     let files = Self.processedFiles(manifest.tracks.filter { ids.contains($0.id) })
+                    if let onStemMix {
+                        Button(manifest.tracks.first { ids.contains($0.id) }?.stemMix == nil
+                               ? "Stem Mix…" : "Stem Mix Again…") {
+                            if let source = ids.first { onStemMix(source) }
+                        }
+                        .disabled(ids.count != 1)
+                        .help(Help.stemMix.summary)
+                        Divider()
+                    }
                     Button(files.count > 1 ? "Send \(files.count) to Intro/Outro"
                                            : "Send to Intro/Outro") {
                         LoudnessLab.sendToIntro(files)
@@ -631,6 +642,23 @@ extension ResultsPanel {
         }
         TableColumn("Tempo") { row in
             Self.tempoCell(row)
+        }
+    }
+
+    /// The name, and under it the stem levels where the row is a stem mix,
+    /// so what was chosen by ear reads beside what the settings did.
+    @ViewBuilder
+    static func trackCell(_ row: Manifest.Track) -> some View {
+        if let mix = row.stemMix {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(row.name)
+                Label("Stem mix: " + mix.levels, systemImage: "slider.vertical.3")
+                    .font(.caption2).foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            .help(mix.summary)
+        } else {
+            Text(row.name)
         }
     }
 

@@ -62,8 +62,14 @@ struct ContentView: View {
     /// tab works on these rather than the ticked tracks.
     @State private var sentToIntro: [URL]?
     @State private var wideWaveform = false
-    /// The track whose stem mix is open, if any.
-    @State private var stemMixing: StemMixTarget?
+    /// The stem mix open in the Stem Mix tab, if any. Owned here, not by
+    /// the tab, so the mix stays open while the Results are looked at.
+    @State private var stemSession: StemMixSession?
+    /// The track highlighted in the list.
+    @State private var highlighted: String?
+    /// The track last picked, in the list or in the Results: what the Stem
+    /// Mix tab offers to mix when no mix is open.
+    @State private var focusedPath: String?
     @State private var confirmingClearOutput = false
     /// Set only when the search fails and the file is pointed at by hand.
     /// `@AppStorage` so the view redraws the moment it is chosen, and so
@@ -76,7 +82,7 @@ struct ContentView: View {
     /// Survey first, deliberately. You cannot choose a policy for a folder
     /// you have not looked at, and looking at it used to mean a terminal.
     enum RightTab: String, CaseIterable, Identifiable {
-        case survey = "Survey", results = "Results", intro = "Intro"
+        case survey = "Survey", results = "Results", stemMix = "Stem Mix", intro = "Intro"
         var id: String { rawValue }
     }
 
@@ -154,17 +160,12 @@ struct ContentView: View {
                                previewPlayer: intro.player, previewing: intro.playing,
                                onPreview: { path in
                                    player.stop()
+                                   stemSession?.player.pause()
                                    intro.togglePreview(path)
                                },
-                               onStemMix: { path in
-                                   player.stop()
-                                   intro.stopPlaying()
-                                   stemMixing = StemMixTarget(path: path)
-                               })
+                               onStemMix: openStemMix,
+                               highlighted: $highlighted)
                         .frame(minWidth: 260, idealWidth: 320, maxWidth: 480)
-                        .sheet(item: $stemMixing) { target in
-                            stemMixPanel(target.path)
-                        }
 
                     // What the folders are, and what came out of them.
                     VStack(spacing: 0) {
@@ -196,7 +197,10 @@ struct ContentView: View {
                                     Task { await engine.forgetEverything(databaseURL: databaseURL) }
                                 })
                         case .results:
-                            ResultsPanel(manifest: engine.manifest, chosen: $chosen)
+                            ResultsPanel(manifest: engine.manifest, chosen: $chosen,
+                                         onStemMix: openStemMix)
+                        case .stemMix:
+                            stemMixTab
                         case .intro:
                             if let sent = sentToIntro {
                                 // Files sent from Results: the processed
@@ -223,8 +227,8 @@ struct ContentView: View {
                             }
                         }
                         // The A/B player is for a processing run's versions;
-                        // the Intro tab has its own player for its own files.
-                        if !wideWaveform && rightTab != .intro {
+                        // the Intro and Stem Mix tabs have their own players.
+                        if !wideWaveform && !ownPlayer {
                             Divider()
                             ComparePanel(player: player, track: chosen, blind: $blind,
                                          wide: $wideWaveform, estimator: profile.estimator,
@@ -237,7 +241,7 @@ struct ContentView: View {
                     }
                     .frame(minWidth: 520)
                 }
-                if wideWaveform && rightTab != .intro {
+                if wideWaveform && !ownPlayer {
                     Divider()
                     ComparePanel(player: player, track: chosen, blind: $blind,
                                  wide: $wideWaveform, estimator: profile.estimator,
@@ -246,16 +250,25 @@ struct ContentView: View {
                 }
             }
         }
-        .onChange(of: chosen) { _, track in loadIntoPlayer(track) }
+        .onChange(of: chosen) { _, track in
+            loadIntoPlayer(track)
+            if let track { focusedPath = track.source }
+        }
+        .onChange(of: highlighted) { _, path in
+            if let path { focusedPath = path }
+        }
         // Two players, one pair of ears: whichever tab is left stops.
         .onChange(of: rightTab) { old, new in
             if old == .intro { intro.stopPlaying() }
-            if new == .intro { player.stop() }
+            if old == .stemMix { stemSession?.player.pause() }
+            if new == .intro || new == .stemMix { player.stop() }
+            if new == .stemMix { intro.stopPlaying() }
         }
         // A host's own preview is starting.
         .onReceive(NotificationCenter.default.publisher(for: .loudnessLabStopPreview)) { _ in
             intro.stopPlaying()
             player.stop()
+            stemSession?.player.pause()
         }
         .onReceive(NotificationCenter.default.publisher(for: .loudnessLabSendToIntro)) { note in
             // A host with its own intro view takes these itself.
@@ -534,61 +547,176 @@ struct ContentView: View {
         }
     }
 
-    /// The stem mix for one track. Prepared and committed with the window's
-    /// settings, scoped to the track's own folder so a track outside the
-    /// folders listed (or unticked) is still the one worked on.
-    private func stemMixPanel(_ path: String) -> some View {
+    /// Whether the tab showing has its own player, so the A/B player
+    /// below is hidden.
+    private var ownPlayer: Bool { rightTab == .intro || rightTab == .stemMix }
+
+    /// The Stem Mix tab: the mix open, or the track picked and a way to
+    /// start one. A mix open for one track while another is picked says
+    /// so, rather than following the pick and throwing the mix away.
+    @ViewBuilder private var stemMixTab: some View {
+        VStack(spacing: 0) {
+            if let session = stemSession {
+                if let focusedPath, focusedPath != session.path {
+                    HStack(spacing: 8) {
+                        Label("Picked: \(Self.trackName(focusedPath))", systemImage: "arrow.turn.down.right")
+                            .font(.callout).foregroundStyle(.secondary)
+                            .lineLimit(1).truncationMode(.middle)
+                        Spacer()
+                        Button("Mix This One Instead") { openStemMix(focusedPath) }
+                            .disabled(session.phase == .committing)
+                            .help(session.hasChanged && session.phase == .ready
+                                  ? "Close this mix without writing it, and split the picked track."
+                                  : "Close this mix and split the picked track.")
+                    }
+                    .padding(.horizontal, 12).padding(.vertical, 6)
+                    Divider()
+                }
+                StemMixPanel(
+                    session: session,
+                    busy: engine.isRunning,
+                    prepare: { prepareStemMix(session) },
+                    commit: { choice, saveAs in await commitStemMix(session.path, choice, saveAs) },
+                    showResult: {
+                        chosen = engine.manifest?.tracks.first { $0.source == session.path }
+                        rightTab = .results
+                    },
+                    close: closeStemMix,
+                    saveDirectory: outputDirectory,
+                    format: format)
+            } else {
+                stemMixStart
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    /// No mix open: the picked track, and the button that splits it.
+    private var stemMixStart: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if let focusedPath {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(Self.trackName(focusedPath)).font(.headline)
+                        .lineLimit(1).truncationMode(.middle)
+                    Text(URL(fileURLWithPath: focusedPath).deletingLastPathComponent().path)
+                        .font(.caption).foregroundStyle(.secondary)
+                        .lineLimit(1).truncationMode(.head)
+                }
+                Text("Splits this track into drums, bass guitar, melody and "
+                     + "vocals (about a minute), then plays it with a fader "
+                     + "for each, and Bass, Punch and Air, all heard as they "
+                     + "move. It starts from the settings on the left. Commit "
+                     + "puts the mix in the Results, in the A/B player, beside "
+                     + "the original and the run's own version.")
+                    .font(.callout).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button("Split into Stems") { openStemMix(focusedPath) }
+                    .disabled(CLI.locate() == nil)
+                    .help(Help.stemMix.summary)
+            } else {
+                Text("Pick a track in the list, or a row in the Results, to "
+                     + "mix its stems.")
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: 640, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .help(Help.stemMix.summary)
+    }
+
+    private static func trackName(_ path: String) -> String {
+        URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent
+    }
+
+    /// Opens the Stem Mix tab on a track -- from the list, the Results or
+    /// the tab itself -- and splits it, unless its mix is already open.
+    private func openStemMix(_ path: String) {
+        player.stop()
+        intro.stopPlaying()
+        focusedPath = path
+        rightTab = .stemMix
+        if let open = stemSession, open.path == path { return }
+        stemSession?.cancel()
+        let session = StemMixSession(path: path)
+        stemSession = session
+        prepareStemMix(session)
+    }
+
+    private func closeStemMix() {
+        stemSession?.cancel()
+        stemSession = nil
+    }
+
+    /// Splits the session's track with the window's settings as they are
+    /// now, scoped to the track's own folder so a track outside the folders
+    /// listed (or unticked) is still the one worked on. The layer folders a
+    /// Results row still points at are kept.
+    private func prepareStemMix(_ session: StemMixSession) {
+        let scope = [URL(fileURLWithPath: session.path).deletingLastPathComponent()]
+        let arguments = Engine.processArguments(
+            folders: scope, profile: profile, limit: Int.max,
+            outputDirectory: outputDirectory, databaseURL: databaseURL, format: format,
+            compare: compare, dryRun: false)
+        let keep = Set((engine.manifest?.tracks ?? []).compactMap { track in
+            track.stemMix?.choice.map { URL(fileURLWithPath: $0).deletingLastPathComponent().path }
+        })
+        Task { await session.prepare(arguments: arguments, bassSub: profile.bassSub, keep: keep) }
+    }
+
+    /// Writes the mix: into the Results, joined to the run already there
+    /// and loaded in the A/B player, or with Save As to one file of its own.
+    private func commitStemMix(_ path: String, _ choice: URL, _ saveAs: URL?) async -> String? {
         let scope = [URL(fileURLWithPath: path).deletingLastPathComponent()]
-        return StemMixPanel(
-            path: path,
-            arguments: {
-                Engine.processArguments(folders: scope, profile: profile, limit: Int.max,
-                                        outputDirectory: outputDirectory,
-                                        databaseURL: databaseURL, format: format,
-                                        compare: compare, dryRun: false)
-            },
-            bassSub: profile.bassSub,
-            busy: engine.isRunning,
-            saveDirectory: outputDirectory,
-            format: format,
-            commit: { choice, saveAs in
-                player.stop()
-                chosen = nil
-                // Save As writes one finished file (no A/B pair) into a
-                // scratch folder, then moves it where it was asked for.
-                let scratch = saveAs.map { _ in
-                    StemMixSession.scratch.appendingPathComponent("save-\(UUID().uuidString)",
-                                                                 isDirectory: true)
-                }
-                defer { if let scratch { try? FileManager.default.removeItem(at: scratch) } }
-                await engine.run(folders: scope, profile: profile, limit: Int.max,
-                                 compare: saveAs == nil ? compare : false, dryRun: false,
-                                 outputDirectory: scratch ?? outputDirectory,
-                                 databaseURL: databaseURL, format: format,
-                                 only: [path], report: saveAs == nil, stemMix: choice)
-                if let failure = engine.failure { return failure }
-                guard let track = engine.manifest?.tracks.first else {
-                    return "Nothing was written. The log in the main window says why."
-                }
-                if let saveAs {
-                    guard let made = track.variants.first(where: { $0.kind == "processed" }) else {
-                        return "The track was processed but no finished file came back."
-                    }
-                    do {
-                        let files = FileManager.default
-                        if files.fileExists(atPath: saveAs.path) { try files.removeItem(at: saveAs) }
-                        try files.moveItem(at: made.url, to: saveAs)
-                    } catch {
-                        return "Could not save to \(saveAs.path): \(error.localizedDescription)"
-                    }
-                    engine.clearResults()
-                    return nil
-                }
-                chosen = track
-                rightTab = .results
-                return nil
-            },
-            close: { stemMixing = nil })
+        player.stop()
+        // Save As writes one finished file (no A/B pair) into a scratch
+        // folder, then moves it where it was asked for, and leaves the
+        // Results as they were.
+        let scratch = saveAs.map { _ in
+            StemMixSession.scratch.appendingPathComponent("save-\(UUID().uuidString)",
+                                                         isDirectory: true)
+        }
+        defer { if let scratch { try? FileManager.default.removeItem(at: scratch) } }
+        let before = chosen
+        if saveAs == nil { chosen = nil }
+        await engine.run(folders: scope, profile: profile, limit: Int.max,
+                         compare: saveAs == nil ? compare : false, dryRun: false,
+                         outputDirectory: scratch ?? outputDirectory,
+                         databaseURL: databaseURL, format: format,
+                         only: [path], report: saveAs == nil, stemMix: choice,
+                         results: saveAs == nil ? .merge : .keep)
+        if let saveAs {
+            // The Results came back as they were; this run's file is the
+            // one to move.
+            guard engine.failure == nil, let made = Self.finishedFile(in: scratch, format: format) else {
+                return engine.failure ?? "The track was processed but no finished file came back."
+            }
+            do {
+                let files = FileManager.default
+                if files.fileExists(atPath: saveAs.path) { try files.removeItem(at: saveAs) }
+                try files.moveItem(at: made, to: saveAs)
+            } catch {
+                return "Could not save to \(saveAs.path): \(error.localizedDescription)"
+            }
+            return nil
+        }
+        if let failure = engine.failure { chosen = before; return failure }
+        guard let track = engine.manifest?.tracks.first(where: { $0.source == path }),
+              track.stemMix != nil else {
+            chosen = before
+            return "Nothing was written. The log in the main window says why."
+        }
+        chosen = track
+        rightTab = .results
+        return nil
+    }
+
+    /// The one audio file a Save As run left in its scratch folder.
+    private static func finishedFile(in folder: URL?, format: AudioWriter.Format) -> URL? {
+        guard let folder else { return nil }
+        let contents = (try? FileManager.default.contentsOfDirectory(
+            at: folder, includingPropertiesForKeys: nil)) ?? []
+        return contents.first { $0.pathExtension.lowercased() == format.fileExtension }
     }
 
     /// Keeps the chosen track's finished version and deletes its A/B files.
@@ -628,10 +756,4 @@ struct ContentView: View {
     private var estimatorPath: KeyPath<Manifest.Variant, Double?> {
         profile.estimator == "lufs_i" ? \.lufsI : \.sP95
     }
-}
-
-/// The track a stem mix is open for, as a sheet's item.
-struct StemMixTarget: Identifiable {
-    let path: String
-    var id: String { path }
 }

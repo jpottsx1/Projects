@@ -34,6 +34,7 @@ NAMES = {
     "subOffset": "sub_offset",
     "punch": "punch", "punchDecay": "punch_decay",
     "declip": "declip", "declipMax": "declip_max",
+    "steady": "steady",
 }
 
 

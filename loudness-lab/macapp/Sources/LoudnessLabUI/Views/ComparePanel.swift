@@ -186,7 +186,9 @@ struct ComparePanel: View {
                     .help("Runs this track once more, on its own, at the profile's target "
                           + "level, writes one finished file, then deletes the A and B "
                           + "comparison files. B is named as a comparison file and may "
-                          + "have come down to meet A, so it is not the file to keep.")
+                          + "have come down to meet A, so it is not the file to keep."
+                          + (track.stemMix == nil ? ""
+                             : " A stem mix is written again from the stems you mixed."))
                 if saving { ProgressView().controlSize(.small) }
                 Spacer()
             }

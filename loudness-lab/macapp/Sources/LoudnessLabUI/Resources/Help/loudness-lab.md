@@ -39,6 +39,10 @@ against a real Serato file.
    first, so a new batch is not mixed in with an old one.
 6. **Listen.** The Results tab plays the before and after, level-matched,
    and Shift-Space switches between them on the same sample.
+   A track the settings cannot get right — a vocal too far forward, a
+   drum kit buried — can be mixed by ear in the **Stem Mix** tab, and the
+   mix comes back into the Results beside the run's own version. See
+   *Mixing one track by ear* below.
 7. **Only then, if you want it, put the result in your library.** That is a
    separate run with Replace originals ticked, covered below.
 
@@ -360,6 +364,60 @@ taller.
 
 Listen against the original before committing a folder to a lossy
 generation.
+
+## Mixing one track by ear
+
+The settings decide a whole folder at once. Now and then one record needs
+something no setting gives it — the vocal sits too hot, the kick is buried
+under the guitars, the sub wants to follow the bass line on this song and
+not the next. That is what the **Stem Mix** tab is for. It sits beside
+Survey and Results and works on whichever track you last picked: one
+highlighted in the list, or a row in the Results.
+
+**Getting there.** Pick a track and open the Stem Mix tab, then press
+**Split into Stems**. Or right-click the track — in the list, or its row in
+the Results — and choose **Stem Mix…**, which does both. The list's footer
+has the same button for the highlighted track. Splitting takes about a
+minute: the track is separated into drums, bass guitar, melody and vocals,
+and the sub and the air are laid out as layers of their own.
+
+**Mixing.** It then plays, and every fader is heard the moment it moves:
+the four stems, Bass (the sub), where the kicks are found, whether the sub
+follows the bass line, Punch and Air. It starts where a processing run
+would — the de-clipping, range, attack, mud and body the settings on the
+left ask for, and the Bass and Air they would give this track — so you are
+adjusting the run's answer, not starting from nothing. The A/B player is
+hidden while this tab is showing, because the mix has its own; switching
+tabs pauses it, and the mix stays open.
+
+**Committing.** **Commit** writes the track from the same layers at the
+same gains — what you heard is what is written — then levels it to the
+target like every finished track. It lands in the **Results**: the row for
+that track is replaced, or added if the run did not have it, and every
+other row stays. It is loaded in the A/B player straight away, with three
+sides where the run had made its own version of the track: the original,
+the stem mix, and the run's version marked *before stem mix*, so you hear
+whether the mix beat what the settings alone did. The row shows the stem
+levels you chose under the track's name.
+
+Not right yet? Go back to the Stem Mix tab and press **Change the Mix**:
+the faders are where you left them, and a new Commit replaces the old one.
+**Save finished version** on a stem-mixed row writes the mix you chose,
+without compare files, not an ordinary run of the track. **Save As…**
+writes the mix to a file you name instead and leaves the Results alone.
+**Discard** throws the stems away without writing anything.
+
+**When to use it, and when not.** Use it for the handful of tracks that
+stand out after a run — a problem you can name in one record. If a whole
+folder needs the same change, change the setting instead: a stem mix is
+one track's decision and is not remembered for the next. Picking another
+track while a mix is open does not close it; the tab says which track is
+picked and offers **Mix This One Instead**.
+
+The stems wait in Music › LoudnessLab › stem-mix, about 115 MB for five
+minutes of music. A mix's stems are kept while its row is in the Results
+(Save finished version needs them) and removed when the next mix is
+split after that row is gone, or once the finished version is saved.
 
 ## When something goes wrong
 
@@ -820,19 +878,23 @@ Knowing which is the processed one biases you toward hearing what you expected. 
 
 ### Stem Mix
 
-*Split one track into drums, bass, melody and vocals, set their levels, the Bass, Punch and Air by ear, then Commit.*
+*One track split into drums, bass, melody and vocals, mixed by ear with Bass, Punch and Air, and committed into the Results.*
 
-Highlight a track in the list and press Stem Mix… (or right-click it). The track is split into four stems -- drums, bass guitar, melody (everything else that is not a voice) and vocals -- which takes about a minute. Then it plays, and every control is heard the moment it moves: the four faders, Bass (the sub under the kicks and the bass notes), where the kicks are found, whether the sub follows the bass line, Punch and Air (the harmonics in the top octave).
+The Stem Mix tab, beside Survey and Results, works on the track last picked -- highlighted in the list, or a row in the Results. Press Split into Stems there, or right-click the track in either place and choose Stem Mix…. The track is split into four stems -- drums, bass guitar, melody (everything else that is not a voice) and vocals -- which takes about a minute. Then it plays, and every control is heard the moment it moves: the four faders, Bass (the sub under the kicks and the bass notes), where the kicks are found, whether the sub follows the bass line, Punch and Air (the harmonics in the top octave).
+
+The mix stays open while you look at other tabs; leaving the tab pauses it. Picking another track does not close it: the tab names the track picked and offers Mix This One Instead.
 
 Kicks from is the setting "Find kicks on the drum track", switched live: Drum track finds them on the separated drums, Full mix in the whole track, and the sub and Punch both follow the choice. "Sub follows the bass line too" adds the tone under the bass notes; the kicks get their full amount either way, and it needs the kicks from the drum track, as in a processing run.
 
-Nothing is re-rendered while you listen. The stems, the sub and the air are separate layers held in memory, and each control is only a gain on one of them. Commit then writes the track from those same layers at those same gains, so what is written is what you heard -- then levelled to the target, as every finished track is. Cancel throws the layers away; nothing reaches the output folder until Commit.
+Nothing is re-rendered while you listen. The stems, the sub and the air are separate layers held in memory, and each control is only a gain on one of them. Commit then writes the track from those same layers at those same gains, so what is written is what you heard -- then levelled to the target, as every finished track is. Discard throws the layers away; nothing reaches the output folder until Commit.
 
-Save As… writes the same track to a file you name instead: one finished file, levelled, in the format the settings choose, and nothing in the output folder or the Results tab.
+Commit puts the track in the Results: its row is replaced (or added), every other row stays, and it opens in the A/B player against the original -- and against the run's own version of the track, marked "before stem mix", where the run made one. The row shows the stem levels under the name. Change the Mix goes back to the faders as they were; a new Commit replaces the last. Save finished version on that row writes the mix again without compare files.
 
-The stages before the sub (de-clipping, range, attack, mud, body) run as the settings ask when the mix opens. Bass and Air start at what the settings would give this track and are sized the same way: Bass +5 is the 31.5-63 Hz octave five dB above where the track had it. A fader at the bottom is off, not merely quiet. Punch here shapes the drum track's 2-6 kHz only, not the whole mix's, so the hi-hats ride with the kicks and the vocals and guitars are left alone; it moves with the Drums fader. Punch Decay is the setting's.
+Save As… writes the same track to a file you name instead: one finished file, levelled, in the format the settings choose, and the Results left as they were.
 
-The layers wait in ~/Music/LoudnessLab/stem-mix while the mix is open -- about 115 MB each for five minutes of music -- and are removed on Cancel and after Commit.
+The stages before the sub (de-clipping, range, attack, mud, body) run as the settings ask when the track is split. Bass and Air start at what the settings would give this track and are sized the same way: Bass +5 is the 31.5-63 Hz octave five dB above where the track had it. A fader at the bottom is off, not merely quiet. Punch here shapes the drum track's 2-6 kHz only, not the whole mix's, so the hi-hats ride with the kicks and the vocals and guitars are left alone; it moves with the Drums fader. Punch Decay is the setting's.
+
+The layers wait in ~/Music/LoudnessLab/stem-mix -- about 115 MB for five minutes of music. They are removed on Discard and Save As; a committed mix keeps them while its row is in the Results, and they go when the next mix is split after that, or once its finished version is saved.
 
 ## Results
 
@@ -848,7 +910,7 @@ Mud is how far the 200-400 Hz band came down (hover for why a track got none). B
 
 Up and down arrows step through the songs. While one is playing the next starts from the top, on the same version (A or B) you were hearing; stopped stays stopped.
 
-Right-click a song for Send to Intro/Outro, which opens the intro and outro editor on its processed version (the B) to finish the edit, or Show in Finder.
+Right-click a song for Stem Mix… (to mix that track's stems by ear in the Stem Mix tab), Send to Intro/Outro, which opens the intro and outro editor on its processed version (the B) to finish the edit, or Show in Finder. A stem-mixed row shows the stem levels chosen under its name; hover for the whole mix.
 
 Asked is what the sub was asked for: with per-track sizing, how far the track's low end sat under the reference (capped). Why says why it got what it got -- "already within 0.3 dB of the reference" for a track whose bottom end was already there, a reason it was declined, or what the kicks and bass line did. A small Sub with a small Asked is a track that needed little; a small Sub with a large Asked is one worth a look.
 

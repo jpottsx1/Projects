@@ -353,6 +353,15 @@ class TestCommitIsWhatWasHeard(unittest.TestCase):
         self.assertIn("kicks on the drum track", track["sub_note"])
         self.assertAlmostEqual(track["air_db"], 0.4, places=1)
         self.assertAlmostEqual(track["punch_db"], 4.0, places=3)
+        # And the levels themselves, for the Results row and Save Finished.
+        kept = track["stem_mix"]
+        self.assertEqual((kept["drums_db"], kept["bass_db"], kept["other_db"],
+                          kept["vocals_db"]), (-4.0, 3.0, 0.0, None))
+        self.assertEqual((kept["sub_db"], kept["punch_db"], kept["air_db"],
+                          kept["kicks"], kept["bassline"]),
+                         (5.0, 4.0, 0.4, "drums", True))
+        self.assertEqual(kept["choice"], str(self.dir / "committed.json"))
+        self.assertIn("vocals off", kept["summary"])
 
     def test_air_stops_where_the_peaks_run_out_of_room(self):
         info = self.info["air"]

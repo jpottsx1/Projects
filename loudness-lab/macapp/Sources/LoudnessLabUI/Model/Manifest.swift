@@ -13,7 +13,8 @@ struct Manifest: Codable {
     let aligned: Bool
     let profile: String?
     let settings: Profile
-    let tracks: [Track]
+    /// `var` so a stem mix committed later can join the run's results.
+    var tracks: [Track]
 
     struct Track: Codable, Identifiable, Equatable {
         let source: String
@@ -34,7 +35,9 @@ struct Manifest: Codable {
         let bodyNote: String?
         let clipsRestored: Int
         let clipLiftDB: Double
-        let variants: [Variant]
+        /// `var` so a stem mix can keep the run's earlier version of the
+        /// track as a third side to compare against.
+        var variants: [Variant]
         /// What the sub was asked for (the track's shortfall against the
         /// reference, capped) and why it got what it got. Nil in a
         /// manifest written before these were added.
@@ -55,6 +58,9 @@ struct Manifest: Codable {
         /// tempo, or why not. Nil where it was not asked for, and in a
         /// manifest from before it existed.
         let steady: Steady?
+        /// The levels chosen by ear where this track is a stem mix; nil for
+        /// an ordinary run's track, and in a manifest from before it existed.
+        let stemMix: StemMixRecord?
 
         var id: String { source }
 
@@ -85,6 +91,7 @@ struct Manifest: Codable {
             case levelAfter = "level_after"
             case gainDB = "gain_db"
             case steady
+            case stemMix = "stem_mix"
         }
     }
 
@@ -104,6 +111,42 @@ struct Manifest: Codable {
         }
     }
 
+    /// What a stem mix was committed at (`stemmix.record`): each stem's
+    /// level, nil where its fader was off; Bass, Punch and Air; where the
+    /// kicks were found; the sentence the Python wrote; and the choice file,
+    /// which Save Finished hands back to write the same mix.
+    struct StemMixRecord: Codable, Equatable {
+        let drumsDB: Double?
+        let bassDB: Double?
+        let otherDB: Double?
+        let vocalsDB: Double?
+        let subDB: Double
+        let punchDB: Double
+        let airDB: Double
+        let kicks: String
+        let bassline: Bool
+        let summary: String
+        let choice: String?
+
+        enum CodingKeys: String, CodingKey {
+            case drumsDB = "drums_db", bassDB = "bass_db", otherDB = "other_db"
+            case vocalsDB = "vocals_db", subDB = "sub_db", punchDB = "punch_db"
+            case airDB = "air_db", kicks, bassline, summary, choice
+        }
+
+        /// The stems moved from 0 dB, short: "Vocals off, Drums +2.0".
+        /// "All stems 0 dB" when none were.
+        var levels: String {
+            let moved: [String] = [("Drums", drumsDB), ("Bass gtr", bassDB),
+                                   ("Melody", otherDB), ("Vocals", vocalsDB)]
+                .compactMap { name, db in
+                    guard let db else { return "\(name) off" }
+                    return abs(db) < 0.05 ? nil : String(format: "%@ %+.1f", name, db)
+                }
+            return moved.isEmpty ? "All stems 0 dB" : moved.joined(separator: ", ")
+        }
+    }
+
     struct Variant: Codable, Identifiable, Equatable {
         let kind: String
         let label: String
@@ -115,6 +158,10 @@ struct Manifest: Codable {
 
         var id: String { path }
         var url: URL { URL(fileURLWithPath: path) }
+
+        /// The run's own version of a track, kept beside a stem mix
+        /// committed over it (`Engine.merging`).
+        static let earlierKind = "earlier"
 
         enum CodingKeys: String, CodingKey {
             case kind, label, path, seconds

@@ -380,7 +380,7 @@ def _timing(results: list[dict], workers: int, seconds: float,
 
 
 def _separator(jobs: list[dict], cache_dir: Path, porcelain: bool,
-               quiet: bool):
+               quiet: bool, keep_full: bool = False):
     """The per-track separation step, as a function the pool pipeline
     calls on each job just before handing it to a worker (render.run's
     `prepare`), so Demucs works on the next track while the workers
@@ -392,6 +392,13 @@ def _separator(jobs: list[dict], cache_dir: Path, porcelain: bool,
     is kept is only what kick detection reads (see `stems.py`), filed
     under the decoded audio, so a second run over the same folder finds
     every track already done.
+
+    With `keep_full` (`--keep-stems`) the four stems a track is separated
+    into are kept whole too, for the Stem Mix (`stems.keep_full`), and
+    `state["kept"]` collects the audio key of every track whose stems are
+    kept -- separated now, or kept already -- so the run can remove the
+    rest. A track separated in an earlier run is not separated again only
+    to keep its stems: that would make every re-run cost a minute a track.
 
     A track that cannot be separated is not failed here. The job carries
     the reason, and the worker skips the sub on it and says why -- the
@@ -414,7 +421,8 @@ def _separator(jobs: list[dict], cache_dir: Path, porcelain: bool,
     state = {"done": 0, "processing_started": False,
              # For the run's timing line: time spent separating, on how
              # many tracks, and where.
-             "separated": 0, "separate_s": 0.0, "devices": set()}
+             "separated": 0, "separate_s": 0.0, "devices": set(),
+             "kept": set()}
 
     def prepare(job):
         if id(job) not in ids:
@@ -427,6 +435,8 @@ def _separator(jobs: list[dict], cache_dir: Path, porcelain: bool,
             if stems.has_kick_source(cache_dir, audio, guide=True,
                                      report=bool(job.get("bass_sub") or job.get("steady"))):
                 reason = "already separated"
+                if keep_full and stems.has_full(cache_dir, audio):
+                    state["kept"].add(stems.audio_key(audio))
             else:
                 # Keep everything anything reads: separating is the cost.
                 # The guide, and the kick report's parts, so checking this
@@ -440,6 +450,9 @@ def _separator(jobs: list[dict], cache_dir: Path, porcelain: bool,
                                         parts["drums"],
                                         [parts["vocals"], parts["other"]],
                                         bass=parts["bass"])
+                if keep_full:
+                    stems.keep_full(cache_dir, audio, decode.TARGET_RATE, parts)
+                    state["kept"].add(stems.audio_key(audio))
                 # Demucs' graphics-chip cache is gigabytes after a long
                 # track, held beside the workers unless handed back.
                 del parts
@@ -1433,7 +1446,8 @@ def cmd_subbass(args: argparse.Namespace) -> int:
     if stem_choice is None and (args.stem_kicks or (args.air_stems and args.air > 0)
                                 or args.steady):
         prepare = _separator(jobs, Path(jobs[0]["stem_cache"]), porcelain,
-                             args.quiet)
+                             args.quiet,
+                             keep_full=bool(getattr(args, "keep_stems", False) and not args.dry_run))
 
         def reported(done, total, result, _report=report_one, _state=prepare.state):
             _state["processing_started"] = True
@@ -1478,6 +1492,10 @@ def cmd_subbass(args: argparse.Namespace) -> int:
         out()
         if porcelain:
             _emit({"event": "note", "message": timing})
+    if getattr(args, "keep_stems", False) and not args.dry_run and stem_choice is None and jobs:
+        # Only the latest run's stems are kept: about 100 MB a track.
+        stems.prune_full(Path(jobs[0]["stem_cache"]),
+                         prepare.state["kept"] if prepare else set())
     manifest_path = None
     if args.dry_run:
         out(f"  DRY RUN -- nothing written. {written} track(s) would be "
@@ -2174,6 +2192,12 @@ def build_parser() -> argparse.ArgumentParser:
                           "write, into DIR, the layers the Mac app's Stem "
                           "Mix plays live -- the stems, the sub and the air "
                           "as the chain would add them. Writes no track")
+    sub.add_argument("--keep-stems", action="store_true",
+                     help="keep the four stems of every track this run "
+                          "separates, whole, for the app's Stem Mix, and "
+                          "remove those kept for any track not in this run "
+                          "(about 100 MB a track while kept). The app's "
+                          "Process asks for it; a one-track run does not.")
     sub.add_argument("--stem-mix", type=Path, default=None, metavar="FILE",
                      help="the one --select track, processed from a stem "
                           "mix chosen in the app: FILE names the prepared "

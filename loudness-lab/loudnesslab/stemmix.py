@@ -223,13 +223,20 @@ def prepare(job: dict, bundle: Path, separate=None) -> dict:
     if separate is None:
         def separate(x):
             return stems.separate(x, rate, "demucs")
-    parts = separate(original)
-    # Kept as a processing run keeps them, so the kicks and the air guide
-    # below come from where a run would read them, and a run over this
-    # folder later separates nothing.
     cache = Path(job["stem_cache"])
-    stems.store_kick_source(cache, original, rate, parts["drums"],
-                            [parts["vocals"], parts["other"]], bass=parts["bass"])
+    # The stems the latest processing run kept for this track
+    # (`subbass --keep-stems`), when it has them: no separating at all.
+    parts = stems.load_full(cache, original, rate)
+    if parts is None or not stems.has_kick_source(cache, original, guide=True,
+                                                  report=True):
+        parts = separate(original)
+        # Kept as a processing run keeps them, so the kicks and the air
+        # guide below come from where a run would read them, a run over
+        # this folder later separates nothing, and opening this mix again
+        # separates nothing either.
+        stems.store_kick_source(cache, original, rate, parts["drums"],
+                                [parts["vocals"], parts["other"]], bass=parts["bass"])
+        stems.keep_full(cache, original, rate, parts)
     asked_sub = float(job.get("amount", 0.0))
     asked_air = float(job.get("air", 0.0))
     # The kicks are chosen only for a sub that is asked for; a sub slider

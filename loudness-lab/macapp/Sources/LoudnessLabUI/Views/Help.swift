@@ -947,7 +947,9 @@ enum Help {
         Press Split into Stems there, or right-click the track in either \
         place and choose Stem Mix…. The track is split into four stems -- \
         drums, bass guitar, melody (everything else that is not a voice) \
-        and vocals -- which takes about a minute. Then it plays, and every \
+        and vocals -- which takes about a minute, or a few seconds for a \
+        track the last Process kept the stems of (below). Then it plays, \
+        and every \
         control is heard the moment it moves: the four faders, Bass (the \
         sub under the kicks and the bass notes), where the kicks are found, \
         whether the sub follows the bass line, Punch and Air (the harmonics \
@@ -993,10 +995,19 @@ enum Help {
         hi-hats ride with the kicks and the vocals and guitars are left \
         alone; it moves with the Drums fader. Punch Decay is the setting's.
 
-        The layers wait in ~/Music/LoudnessLab/stem-mix -- about 115 MB for \
-        five minutes of music. They are removed on Discard and Save As; a \
-        committed mix keeps them while its row is in the Results, and they \
-        go when the next mix is split after that, or once its finished \
+        Process keeps the stems of every track it splits -- it splits a \
+        track when Find kicks on the drum track, Air guided by the stems or \
+        Steady the tempo is on, and has not split it before -- so the Stem \
+        Mix opens those tracks without splitting again. Only the latest \
+        run's are kept, about 100 MB a track, in \
+        ~/Music/LoudnessLab/stem-cache/full; the next Process, or Clear, \
+        removes them. A track split by an earlier run is not split again \
+        just to keep its stems, so the Stem Mix splits it the first time.
+
+        The mix's layers wait in ~/Music/LoudnessLab/stem-mix -- about 115 \
+        MB for five minutes of music. They are removed on Discard and Save \
+        As; a committed mix keeps them while its row is in the Results, and \
+        they go when the next mix is split after that, or once its finished \
         version is saved.
         """)
 

@@ -387,7 +387,16 @@ the levels for the Results row and the choice file, which Save Finished
 passes back with `--stem-mix` -- an ordinary re-run there would silently
 put the settings' mix back. So a committed mix's layer folder is kept while
 a Results row points at it; `StemMixSession.sweep` removes the rest when
-the next mix is split. `tests/test_stemmix.py` holds commit == preview
+the next mix is split.
+
+`subbass --keep-stems` (the app's Process, never a one-track run) keeps
+the four stems of each track it separates whole, as 24-bit FLAC under
+`stem-cache/full/<audio key>/` (`stems.keep_full`), and removes those of
+tracks not in this run; `stemmix.prepare` loads them (`load_full`) instead
+of separating. A track already separated by an earlier run is not
+separated again just to keep its stems. 24 bits is enough because the
+residual is taken against the loaded stems, so 0 dB everywhere still sums
+back exactly. Clear in the app removes `stem-cache/full` too. `tests/test_stemmix.py` holds commit == preview
 (to the FLAC's quantisation) and fails on a neighbouring setting;
 `StemMixTests.swift` holds the app's gains to the Python's. Kicks from
 (drum track / full mix) and "follows the bass line" are live too: preview

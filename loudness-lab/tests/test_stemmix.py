@@ -416,5 +416,95 @@ class TestCommitIsWhatWasHeard(unittest.TestCase):
         self.assertFalse((self.dir / "never").exists())
 
 
+@unittest.skipUnless(HAVE_FFMPEG, "ffmpeg/ffprobe not installed")
+class TestTheRunKeepsItsStems(unittest.TestCase):
+    """`subbass --keep-stems`: the stems a run separates are kept whole, so
+    the Stem Mix opens without separating, and only the latest run's are."""
+
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp())
+        self.cache = self.dir / "cache"
+        self.src = self.dir / "src"
+        self.src.mkdir()
+        x, _ = programme(seconds=6.0)
+        self.track = self.src / "Song.flac"
+        subbass.write_flac(self.track, x, RATE)
+        self.decoded = decode.decode(self.track)
+        self.listing = self.dir / "one.txt"
+        self.listing.write_text(str(self.track) + "\n")
+        self.calls = 0
+
+    def tearDown(self):
+        shutil.rmtree(self.dir, ignore_errors=True)
+
+    def _separate(self, x, *a, **k):
+        self.calls += 1
+        return fake_separate(x)
+
+    def _cli(self, *extra):
+        buffer = io.StringIO()
+        with unittest.mock.patch.object(stems, "available", return_value=["demucs"]), \
+                unittest.mock.patch.object(stems, "separate", side_effect=self._separate), \
+                contextlib.redirect_stdout(buffer):
+            code = cli.main(["subbass", str(self.src), "--db", str(self.dir / "l.db"),
+                             "--out", str(self.dir / "out"), "--jobs", "1",
+                             "--select", str(self.listing), "--porcelain",
+                             "--stem-cache", str(self.cache), "--amount", "4", *extra])
+        self.assertEqual(code, 0, buffer.getvalue()[-500:])
+
+    def test_the_stems_come_back_as_they_went(self):
+        parts = fake_separate(self.decoded)
+        parts["drums"] = parts["drums"] * 3     # over full scale, as a stem can be
+        stems.keep_full(self.cache, self.decoded, RATE, parts)
+        back = stems.load_full(self.cache, self.decoded, RATE)
+        for name in stems.STEMS:
+            self.assertEqual(back[name].shape, self.decoded.shape)
+            peak = float(np.max(np.abs(parts[name])))
+            # One 24-bit step of full scale, or of the stem's peak where it
+            # was scaled down to fit.
+            step = max(peak / 0.999, 1.0) * 2.0 ** -23
+            self.assertLess(float(np.max(np.abs(back[name] - parts[name]))), 1.01 * step, name)
+        self.assertIsNone(stems.load_full(self.cache, self.decoded, 44100))
+        self.assertIsNone(stems.load_full(self.cache, self.decoded[1:], RATE))
+
+    def test_a_run_keeps_them_and_the_mix_uses_them(self):
+        self._cli("--stem-kicks", "--keep-stems")
+        self.assertEqual(self.calls, 1)
+        self.assertTrue(stems.has_full(self.cache, self.decoded))
+        with unittest.mock.patch.object(stems, "separate", side_effect=self._separate):
+            buffer = io.StringIO()
+            with contextlib.redirect_stdout(buffer):
+                code = cli.main(["subbass", str(self.src), "--db", str(self.dir / "l.db"),
+                                 "--select", str(self.listing), "--porcelain",
+                                 "--stem-cache", str(self.cache), "--amount", "4",
+                                 "--stem-preview", str(self.dir / "bundle")])
+        self.assertEqual(code, 0)
+        self.assertEqual(self.calls, 1, "the mix separated the track again")
+        # Still the track at 0 dB on every fader.
+        info = stemmix.read_info(self.dir / "bundle")
+        self.assertIn("residual", info["files"])
+
+    def test_only_the_latest_runs_are_kept(self):
+        stale = self.cache / stems.FULL_DIR / "0123abcd"
+        stale.mkdir(parents=True)
+        self._cli("--stem-kicks", "--keep-stems")
+        self.assertFalse(stale.exists())
+        self.assertTrue(stems.has_full(self.cache, self.decoded))
+        # Run again: already separated, not separated again, still kept.
+        self._cli("--stem-kicks", "--keep-stems")
+        self.assertEqual(self.calls, 1)
+        self.assertTrue(stems.has_full(self.cache, self.decoded))
+        # A run that separates nothing keeps nothing.
+        self._cli("--keep-stems")
+        self.assertFalse(stems.has_full(self.cache, self.decoded))
+
+    def test_without_the_switch_nothing_is_kept_or_removed(self):
+        stale = self.cache / stems.FULL_DIR / "0123abcd"
+        stale.mkdir(parents=True)
+        self._cli("--stem-kicks")
+        self.assertTrue(stale.exists())
+        self.assertFalse(stems.has_full(self.cache, self.decoded))
+
+
 if __name__ == "__main__":
     unittest.main()

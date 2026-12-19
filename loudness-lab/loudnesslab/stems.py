@@ -28,7 +28,8 @@ install, and only `subbass --stem-kicks` uses a stem. `available()` says
 which backends can run, rather than failing halfway through a batch.
 
 Separating is by far the slowest thing the tool does, so what it produced
-is kept (`store_kick_source` / `load_kick_source`). Not the stems: only
+is kept (`store_kick_source` / `load_kick_source`). Not the stems -- except
+the latest run's, for the Stem Mix (`keep_full`, below) -- only
 what kick detection reads, which is the drum part's mono sum below a few
 hundred hertz. Four full stereo stems of a five-minute track are about
 450 MB; this is at most 2.2 MB (five minutes of noise, the worst case for
@@ -40,6 +41,9 @@ from __future__ import annotations
 
 import hashlib
 import importlib.util
+import json
+import shutil
+import subprocess
 from pathlib import Path
 
 import numpy as np
@@ -505,6 +509,96 @@ def load_extra(cache_dir: Path, x: np.ndarray,
         if not all(n in stored.files for n in names):
             return None
         return {n: stored[n] for n in names}
+
+
+# The full stems, kept for the Stem Mix (stemmix.prepare) so a track the
+# latest processing run separated opens without separating again. Under
+# `full/<audio key>/` in the cache: one 24-bit stereo FLAC a stem, each
+# scaled under full scale (a stem can peak over it) with the scale in
+# full.json. About 100 MB for five minutes of music, so only the latest
+# run's are kept (`subbass --keep-stems` prunes the rest). 24 bits is
+# exact enough: the mix's residual is taken against these very stems, so
+# at 0 dB on every fader the track still sums back exactly.
+FULL_DIR = "full"
+FULL_INFO = "full.json"
+
+
+def _full_dir(cache_dir: Path, key: str) -> Path:
+    return Path(cache_dir) / FULL_DIR / key
+
+
+def keep_full(cache_dir: Path, x: np.ndarray, rate: int,
+              parts: dict[str, np.ndarray]) -> Path:
+    """Keep the four stems of `x` whole, for the Stem Mix."""
+    key = audio_key(x)
+    target = _full_dir(cache_dir, key)
+    partial = target.with_name(key + ".partial")
+    shutil.rmtree(partial, ignore_errors=True)
+    partial.mkdir(parents=True)
+    scale = {}
+    for name in STEMS:
+        y = _stereo(np.asarray(parts[name], dtype=np.float32))
+        peak = float(np.max(np.abs(y))) if y.size else 0.0
+        scale[name] = peak / 0.999 if peak > 0.999 else 1.0
+        command = ["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "f32le",
+                   "-ar", str(rate), "-ac", "2", "-i", "-", "-c:a", "flac",
+                   "-sample_fmt", "s32", "-bits_per_raw_sample", "24",
+                   str(partial / f"{name}.flac")]
+        result = subprocess.run(command, input=(y / np.float32(scale[name]))
+                                .astype("<f4").tobytes(), capture_output=True)
+        if result.returncode != 0:
+            shutil.rmtree(partial, ignore_errors=True)
+            raise RuntimeError(result.stderr.decode(errors="replace").strip()[:200])
+    (partial / FULL_INFO).write_text(json.dumps(
+        {"rate": rate, "frames": int(x.shape[0]), "scale": scale}))
+    shutil.rmtree(target, ignore_errors=True)
+    partial.replace(target)
+    return target
+
+
+def has_full(cache_dir: Path, x: np.ndarray) -> bool:
+    return (_full_dir(cache_dir, audio_key(x)) / FULL_INFO).exists()
+
+
+def load_full(cache_dir: Path, x: np.ndarray,
+              rate: int) -> dict[str, np.ndarray] | None:
+    """The four stems `keep_full` kept for `x`, each (n, 2) float32 at
+    `rate` and exactly as long as `x`, or None if they were not kept (or
+    were kept at another rate)."""
+    folder = _full_dir(cache_dir, audio_key(x))
+    try:
+        info = json.loads((folder / FULL_INFO).read_text())
+    except (OSError, ValueError):
+        return None
+    if info.get("rate") != rate:
+        return None
+    n = x.shape[0]
+    out = {}
+    for name in STEMS:
+        result = subprocess.run(["ffmpeg", "-nostdin", "-v", "error",
+                                 "-i", str(folder / f"{name}.flac"),
+                                 "-f", "f32le", "-ac", "2", "-"],
+                                capture_output=True)
+        if result.returncode != 0:
+            return None
+        y = np.frombuffer(result.stdout, dtype="<f4").reshape(-1, 2)
+        y = y * np.float32(info["scale"].get(name, 1.0))
+        if y.shape[0] < n:
+            y = np.pad(y, ((0, n - y.shape[0]), (0, 0)))
+        out[name] = np.ascontiguousarray(y[:n], dtype=np.float32)
+    return out
+
+
+def prune_full(cache_dir: Path, keep: set[str]) -> int:
+    """Remove the kept stems of every track not in `keep` (audio keys);
+    how many were removed."""
+    root = Path(cache_dir) / FULL_DIR
+    removed = 0
+    for folder in (root.iterdir() if root.is_dir() else []):
+        if folder.name not in keep:
+            shutil.rmtree(folder, ignore_errors=True)
+            removed += 1
+    return removed
 
 
 # What each kept array is sampled at, for `retime_entry`.

@@ -450,7 +450,8 @@ final class Engine: ObservableObject {
              replaceOriginals: Bool = false,
              report: Bool = true,
              stemMix: URL? = nil,
-             results: ResultsMode = .replace) async {
+             results: ResultsMode = .replace,
+             keepStems: Bool = false) async {
         guard !isRunning, !folders.isEmpty else { return }
         let previous = results == .replace ? nil : manifest
         isRunning = true; flag.reset(); failure = nil; manifest = nil
@@ -500,6 +501,10 @@ final class Engine: ObservableObject {
             // A stem mix chosen by ear: the one ticked track, built from
             // the layers that were heard (StemMixSession).
             if let stemMix { arguments += ["--stem-mix", stemMix.path] }
+            // Process keeps the stems it separates for the Stem Mix, and
+            // drops those of tracks not in this run. Not a one-track run
+            // (Save Finished, a stem mix): that would drop the rest.
+            if keepStems && !dryRun { arguments += ["--keep-stems"] }
 
             try await CLI.run(tool, arguments,
                               isCancelled: { [flag] in flag.isCancelled }) { [weak self] line in

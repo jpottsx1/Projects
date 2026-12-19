@@ -434,7 +434,8 @@ struct ContentView: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("Deletes every FLAC, MP3 and M4A file directly in this "
-                 + "folder -- both sides of every A/B pair. The manifest "
+                 + "folder -- both sides of every A/B pair -- and the "
+                 + "stems the last run kept for the Stem Mix. The manifest "
                  + "and anything else in the folder are left as they "
                  + "are. This cannot be undone.")
         }
@@ -457,8 +458,13 @@ struct ContentView: View {
         for file in files {
             if (try? FileManager.default.removeItem(at: file)) != nil { removed += 1 }
         }
+        // The stems the last run kept for the Stem Mix go with its files.
+        let keptStems = defaultDirectory.appendingPathComponent("stem-cache/full", isDirectory: true)
+        let hadStems = FileManager.default.fileExists(atPath: keptStems.path)
+        try? FileManager.default.removeItem(at: keptStems)
         engine.say("Cleared \(removed) audio file(s) from "
-                   + "\(outputDirectory.lastPathComponent).")
+                   + "\(outputDirectory.lastPathComponent)"
+                   + (hadStems ? ", and the stems the last run kept." : "."))
     }
 
     private func chooseOutput() {
@@ -539,7 +545,8 @@ struct ContentView: View {
                              outputDirectory: outputDirectory,
                              databaseURL: databaseURL, format: format,
                              only: queue.includedPaths,
-                             replaceOriginals: replaceOriginals)
+                             replaceOriginals: replaceOriginals,
+                             keepStems: true)
             chosen = engine.manifest?.tracks.first
             // Measurements exist now that did not before, so the order and
             // the numbers in the list are no longer the best available.
@@ -603,7 +610,8 @@ struct ContentView: View {
                         .lineLimit(1).truncationMode(.head)
                 }
                 Text("Splits this track into drums, bass guitar, melody and "
-                     + "vocals (about a minute), then plays it with a fader "
+                     + "vocals (about a minute, or a few seconds where the "
+                     + "last run kept its stems), then plays it with a fader "
                      + "for each, and Bass, Punch and Air, all heard as they "
                      + "move. It starts from the settings on the left. Commit "
                      + "puts the mix in the Results, in the A/B player, beside "

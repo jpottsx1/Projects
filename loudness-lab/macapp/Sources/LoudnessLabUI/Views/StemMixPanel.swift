@@ -51,7 +51,8 @@ struct StemMixPanel: View {
             VStack(alignment: .leading, spacing: 10) {
                 ProgressView()
                 Text("Splitting the track into drums, bass, melody and vocals, "
-                     + "and laying out the sub and the air. About a minute.")
+                     + "and laying out the sub and the air. About a minute -- "
+                     + "a few seconds where the last run kept this track's stems.")
                     .font(.callout).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }

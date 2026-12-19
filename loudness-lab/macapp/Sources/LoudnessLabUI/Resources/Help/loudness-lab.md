@@ -381,6 +381,14 @@ has the same button for the highlighted track. Splitting takes about a
 minute: the track is separated into drums, bass guitar, melody and vocals,
 and the sub and the air are laid out as layers of their own.
 
+For a track you have just processed it is usually seconds, not a minute.
+When **Find kicks on the drum track**, **Air guided by the stems** or
+**Steady the tempo** is on, Process splits each track anyway, and it keeps
+those stems for the Stem Mix. Only the latest run's are kept — about
+100 MB a track — and the next Process, or **Clear**, removes them. A track
+an earlier run had already split is not split again just to keep its
+stems, so the Stem Mix splits that one the first time you open it.
+
 **Mixing.** It then plays, and every fader is heard the moment it moves:
 the four stems, Bass (the sub), where the kicks are found, whether the sub
 follows the bass line, Punch and Air. It starts where a processing run
@@ -880,7 +888,7 @@ Knowing which is the processed one biases you toward hearing what you expected. 
 
 *One track split into drums, bass, melody and vocals, mixed by ear with Bass, Punch and Air, and committed into the Results.*
 
-The Stem Mix tab, beside Survey and Results, works on the track last picked -- highlighted in the list, or a row in the Results. Press Split into Stems there, or right-click the track in either place and choose Stem Mix…. The track is split into four stems -- drums, bass guitar, melody (everything else that is not a voice) and vocals -- which takes about a minute. Then it plays, and every control is heard the moment it moves: the four faders, Bass (the sub under the kicks and the bass notes), where the kicks are found, whether the sub follows the bass line, Punch and Air (the harmonics in the top octave).
+The Stem Mix tab, beside Survey and Results, works on the track last picked -- highlighted in the list, or a row in the Results. Press Split into Stems there, or right-click the track in either place and choose Stem Mix…. The track is split into four stems -- drums, bass guitar, melody (everything else that is not a voice) and vocals -- which takes about a minute, or a few seconds for a track the last Process kept the stems of (below). Then it plays, and every control is heard the moment it moves: the four faders, Bass (the sub under the kicks and the bass notes), where the kicks are found, whether the sub follows the bass line, Punch and Air (the harmonics in the top octave).
 
 The mix stays open while you look at other tabs; leaving the tab pauses it. Picking another track does not close it: the tab names the track picked and offers Mix This One Instead.
 
@@ -894,7 +902,9 @@ Save As… writes the same track to a file you name instead: one finished file, 
 
 The stages before the sub (de-clipping, range, attack, mud, body) run as the settings ask when the track is split. Bass and Air start at what the settings would give this track and are sized the same way: Bass +5 is the 31.5-63 Hz octave five dB above where the track had it. A fader at the bottom is off, not merely quiet. Punch here shapes the drum track's 2-6 kHz only, not the whole mix's, so the hi-hats ride with the kicks and the vocals and guitars are left alone; it moves with the Drums fader. Punch Decay is the setting's.
 
-The layers wait in ~/Music/LoudnessLab/stem-mix -- about 115 MB for five minutes of music. They are removed on Discard and Save As; a committed mix keeps them while its row is in the Results, and they go when the next mix is split after that, or once its finished version is saved.
+Process keeps the stems of every track it splits -- it splits a track when Find kicks on the drum track, Air guided by the stems or Steady the tempo is on, and has not split it before -- so the Stem Mix opens those tracks without splitting again. Only the latest run's are kept, about 100 MB a track, in ~/Music/LoudnessLab/stem-cache/full; the next Process, or Clear, removes them. A track split by an earlier run is not split again just to keep its stems, so the Stem Mix splits it the first time.
+
+The mix's layers wait in ~/Music/LoudnessLab/stem-mix -- about 115 MB for five minutes of music. They are removed on Discard and Save As; a committed mix keeps them while its row is in the Results, and they go when the next mix is split after that, or once its finished version is saved.
 
 ## Results
 

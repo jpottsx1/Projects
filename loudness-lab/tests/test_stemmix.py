@@ -300,6 +300,9 @@ class TestCommitIsWhatWasHeard(unittest.TestCase):
 
     def test_preparing_writes_the_layers_and_no_track(self):
         self.assertEqual(self.events[-1]["event"], "stem_preview")
+        # Nothing was kept for this track, so it says it is splitting.
+        steps = [e["message"] for e in self.events if e["event"] == "stem_step"]
+        self.assertTrue(steps[0].startswith("Splitting"), steps)
         self.assertFalse((self.dir / "out").exists()
                          and any((self.dir / "out").iterdir()))
         self.assertEqual(set(self.info["files"]) - {"sub_tone"},
@@ -480,6 +483,11 @@ class TestTheRunKeepsItsStems(unittest.TestCase):
                                  "--stem-preview", str(self.dir / "bundle")])
         self.assertEqual(code, 0)
         self.assertEqual(self.calls, 1, "the mix separated the track again")
+        # And it says so: the app shows these while it waits.
+        steps = [json.loads(line)["message"] for line in buffer.getvalue().splitlines()
+                 if line.strip() and json.loads(line)["event"] == "stem_step"]
+        self.assertTrue(steps[0].startswith("Using the stems the last run kept"), steps)
+        self.assertFalse(any(step.startswith("Splitting") for step in steps), steps)
         # Still the track at 0 dB on every fader.
         info = stemmix.read_info(self.dir / "bundle")
         self.assertIn("residual", info["files"])

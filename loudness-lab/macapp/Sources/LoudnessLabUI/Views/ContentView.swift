@@ -610,8 +610,9 @@ struct ContentView: View {
                         .lineLimit(1).truncationMode(.head)
                 }
                 Text("Splits this track into drums, bass guitar, melody and "
-                     + "vocals (about a minute, or a few seconds where the "
-                     + "last run kept its stems), then plays it with a fader "
+                     + "vocals (about a minute, skipped where the last run "
+                     + "kept its stems), lays out the sub, Punch and the air "
+                     + "(about half a minute), then plays it with a fader "
                      + "for each, and Bass, Punch and Air, all heard as they "
                      + "move. It starts from the settings on the left. Commit "
                      + "puts the mix in the Results, in the A/B player, beside "

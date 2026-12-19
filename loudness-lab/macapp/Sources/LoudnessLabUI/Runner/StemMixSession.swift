@@ -29,6 +29,9 @@ final class StemMixSession: ObservableObject {
     @Published private(set) var problem: String?
     /// Where Save As put the track; nil after a plain Commit.
     @Published private(set) var savedTo: URL?
+    /// What preparing is doing now, in the tool's words ("Using the stems
+    /// the last run kept", "Laying out the air…"); nil before it says.
+    @Published private(set) var step: String?
     /// What the faders say. Every change is heard at once.
     @Published var choice: StemMix.Choice? {
         didSet { if choice != oldValue { applyMix() } }
@@ -67,6 +70,7 @@ final class StemMixSession: ObservableObject {
         discardLayers()
         Self.sweep(keeping: keep)
         phase = .preparing
+        step = nil
         flag.reset()
         let folder = Self.scratch.appendingPathComponent(UUID().uuidString, isDirectory: true)
         let listing = FileManager.default.temporaryDirectory
@@ -78,8 +82,12 @@ final class StemMixSession: ObservableObject {
             try path.write(to: listing, atomically: true, encoding: .utf8)
             var command = arguments + ["--select", listing.path, "--stem-preview", folder.path]
             if bassSub && !command.contains("--bass-sub") { command.append("--bass-sub") }
-            _ = try await CLI.run(tool, command, isCancelled: { [flag] in flag.isCancelled }) { line in
-                guard let event = CLI.Event(line), event.event == "error" else { return }
+            _ = try await CLI.run(tool, command, isCancelled: { [flag] in flag.isCancelled }) { [weak self] line in
+                guard let event = CLI.Event(line) else { return }
+                if event.event == "stem_step", let message = event.message {
+                    Task { @MainActor in self?.step = message }
+                }
+                guard event.event == "error" else { return }
                 refusal.set(event.message ?? "The stem mix could not be prepared.")
             }
             if flag.isCancelled { try? FileManager.default.removeItem(at: folder); phase = .idle; return }

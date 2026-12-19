@@ -947,9 +947,11 @@ enum Help {
         Press Split into Stems there, or right-click the track in either \
         place and choose Stem Mix…. The track is split into four stems -- \
         drums, bass guitar, melody (everything else that is not a voice) \
-        and vocals -- which takes about a minute, or a few seconds for a \
-        track the last Process kept the stems of (below). Then it plays, \
-        and every \
+        and vocals -- about a minute, skipped for a track the last Process \
+        kept the stems of (below) -- and the sub, Punch and the air are \
+        laid out, which takes about half a minute for five minutes of music \
+        either way. The tab says which step it is on. Then it plays, and \
+        every \
         control is heard the moment it moves: the four faders, Bass (the \
         sub under the kicks and the bass notes), where the kicks are found, \
         whether the sub follows the bass line, Punch and Air (the harmonics \

@@ -50,10 +50,17 @@ struct StemMixPanel: View {
         case .idle, .preparing:
             VStack(alignment: .leading, spacing: 10) {
                 ProgressView()
-                Text("Splitting the track into drums, bass, melody and vocals, "
-                     + "and laying out the sub and the air. About a minute -- "
-                     + "a few seconds where the last run kept this track's stems.")
-                    .font(.callout).foregroundStyle(.secondary)
+                // What the tool says it is doing: with the stems kept from
+                // the last run there is no splitting, and saying "splitting"
+                // through the half minute of laying out read as if there was.
+                Text(session.step ?? "Starting…")
+                    .font(.callout)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("Splitting takes about a minute, and is skipped where the "
+                     + "last run kept this track's stems. Laying out the sub, "
+                     + "Punch and the air takes about half a minute for five "
+                     + "minutes of music either way.")
+                    .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             buttons(ready: false)

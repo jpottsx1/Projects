@@ -206,14 +206,19 @@ def read_info(bundle: Path) -> dict:
     return info
 
 
-def prepare(job: dict, bundle: Path, separate=None) -> dict:
+def prepare(job: dict, bundle: Path, separate=None, step=None) -> dict:
     """Split the track, run the chain up to the sub, and write the layers
     and mix.json into `bundle`. Returns mix.json's contents.
 
     `job` is a processing run's job for the track (cli.cmd_subbass builds
     it), so the preview starts from what a run with these settings would.
     `separate(audio) -> {stem: array}` is for tests; Demucs otherwise.
+    `step(message)`, if given, is told what is being done as it starts,
+    so the app can say so: with the stems kept, the stages below are the
+    whole wait (half a minute for five minutes of music), and a bar that
+    said "splitting" through all of it read as splitting again.
     """
+    say = step or (lambda message: None)
     from . import render  # render imports this module
     bundle = Path(bundle)
     bundle.mkdir(parents=True, exist_ok=True)
@@ -227,8 +232,11 @@ def prepare(job: dict, bundle: Path, separate=None) -> dict:
     # The stems the latest processing run kept for this track
     # (`subbass --keep-stems`), when it has them: no separating at all.
     parts = stems.load_full(cache, original, rate)
-    if parts is None or not stems.has_kick_source(cache, original, guide=True,
-                                                  report=True):
+    if parts is not None and stems.has_kick_source(cache, original, guide=True,
+                                                   report=True):
+        say("Using the stems the last run kept -- no splitting.")
+    else:
+        say("Splitting into drums, bass, melody and vocals (about a minute)…")
         parts = separate(original)
         # Kept as a processing run keeps them, so the kicks and the air
         # guide below come from where a run would read them, a run over
@@ -245,6 +253,7 @@ def prepare(job: dict, bundle: Path, separate=None) -> dict:
     # settings say, so the sheet can switch between them live.
     run = {**job, "stem_kicks": True, "bass_sub": True, "skip": None,
            "compare": False, "dry_run": False}
+    say("Repairing as the settings ask: de-clipping, range, attack, mud, body…")
     staged = render._front(run, original, asked_sub if asked_sub > 0 else 1.0)
     base = staged["audio"]
 
@@ -261,6 +270,7 @@ def prepare(job: dict, bundle: Path, separate=None) -> dict:
                 "tone": part(), "kicks": part(), "mix_kicks": part(),
                 "kicks_per_minute": 0.0, "mix_kicks_per_minute": 0.0,
                 "bass_share": 0.0, "bass_note": staged["bass_note"]}
+    say("Laying out the sub under the kicks and the bass line…")
     drum_found = staged["found"]
     mix_found = subbass.detect_kicks(base, rate, None)
     if staged["skip"] is None:
@@ -302,6 +312,7 @@ def prepare(job: dict, bundle: Path, separate=None) -> dict:
             sub_info["note"] = sub["note"]
 
     # Punch, on the drum stem, at each set of kicks.
+    say("Laying out Punch on the drum track…")
     decay_ms = float(job.get("punch_decay", subbass.DEFAULT_PUNCH_DECAY_MS))
     punch_info = {"decay_ms": decay_ms, "energy": 0.0,
                   "kicks": {"available": False, "cross": 0.0, "attack_energy": 0.0},
@@ -323,6 +334,7 @@ def prepare(job: dict, bundle: Path, separate=None) -> dict:
                            "attack_energy": shaped["attack_energy"]}
         del shaped
 
+    say("Laying out the air…")
     tune = float(job.get("air_tune", air.DEFAULT_TUNE_HZ))
     guide, air_note = None, None
     if job.get("air_stems"):

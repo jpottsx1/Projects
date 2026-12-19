@@ -1293,7 +1293,10 @@ def cmd_subbass(args: argparse.Namespace) -> int:
             _emit({"event": "progress", "phase": "separate", "done": 0,
                    "total": 1, "name": job["name"], "path": job["path"]})
         try:
-            info = stemmix.prepare(job, stem_preview)
+            info = stemmix.prepare(
+                job, stem_preview,
+                step=(lambda message: _emit({"event": "stem_step", "message": message}))
+                if porcelain else (lambda message: out(f"  {message}")))
         except Exception as exc:
             return fail(f"error: could not prepare the stem mix: "
                         f"{type(exc).__name__}: {exc}"[:500], 1)

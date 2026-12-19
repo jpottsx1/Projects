@@ -381,8 +381,10 @@ has the same button for the highlighted track. Splitting takes about a
 minute: the track is separated into drums, bass guitar, melody and vocals,
 and the sub and the air are laid out as layers of their own.
 
-For a track you have just processed it is usually seconds, not a minute.
-When **Find kicks on the drum track**, **Air guided by the stems** or
+For a track you have just processed the splitting is skipped. Laying out
+the sub, Punch and the air still takes about half a minute for five minutes
+of music, so expect that wait either way; the tab says which step it is on,
+and "Using the stems the last run kept" means nothing is being split. When **Find kicks on the drum track**, **Air guided by the stems** or
 **Steady the tempo** is on, Process splits each track anyway, and it keeps
 those stems for the Stem Mix. Only the latest run's are kept — about
 100 MB a track — and the next Process, or **Clear**, removes them. A track
